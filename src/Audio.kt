@@ -72,18 +72,11 @@ object Audio {
         }
     }
 
-    fun sendDigital(frame: Digital.Transfer, active: () -> Boolean, progress: (Int) -> Unit) {
-        playback(active) { play ->
-            play(frame.intro)
-            val gap = ShortArray(Digital.GAP)
-            for (i in 0 until frame.count) {
-                if (!active()) break
-                play(frame.pcm(i))
-                play(gap)
-                progress(i+1)
-            }
-        }
-    }
+    fun sendDigital(frame: Digital.Transfer, active: () -> Boolean, progress: (Int) -> Unit) =
+        playback(active) { play -> frame.emit(active,play,progress) }
+
+    fun playFixture(pcm: ShortArray, active: () -> Boolean) =
+        playback(active, padded = false) { play -> play(pcm) }
 
     fun send(size: Scan.Size, pixels: IntArray, active: () -> Boolean, progress: (Int) -> Unit) {
         playback(active) { play ->
@@ -95,13 +88,14 @@ object Audio {
         }
     }
 
-    private fun playback(active: () -> Boolean, emit: ((ShortArray) -> Unit) -> Unit) {
+    private fun playback(active: () -> Boolean, padded: Boolean = true, emit: ((ShortArray) -> Unit) -> Unit): Int {
         val track = AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
             .setAudioFormat(AudioFormat.Builder().setSampleRate(Scan.RATE)
                 .setEncoding(PCM).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
             .setBufferSizeInBytes(24000).build()
         try {
+            val before = track.underrunCount
             track.play()
             var written = 0
             fun play(data: ShortArray) {
@@ -113,14 +107,15 @@ object Audio {
                     written += n
                 }
             }
-            play(ShortArray(12000))
+            if (padded) play(ShortArray(12000))
             emit(::play)
-            play(ShortArray(4800))
+            if (padded) play(ShortArray(4800))
             val deadline = android.os.SystemClock.elapsedRealtime() + 2500
             while (active() && track.playbackHeadPosition < written) {
                 check(android.os.SystemClock.elapsedRealtime() < deadline)
                 Thread.sleep(20)
             }
+            return track.underrunCount - before
         } finally {
             track.release()
         }

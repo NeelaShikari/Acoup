@@ -10,15 +10,17 @@ android {
         applicationId = "app.acoup"
         minSdk = 29
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.7"
+        versionCode = 8
+        versionName = "0.7.1"
     }
     sourceSets["main"].apply {
         manifest.srcFile("AndroidManifest.xml")
         java.setSrcDirs(listOf("src"))
         res.setSrcDirs(listOf("res"))
+        assets.setSrcDirs(listOf("assets"))
     }
 }
+
 
 
 

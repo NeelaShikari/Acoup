@@ -25,6 +25,17 @@ object Digital {
         val intro = if (robust) Tones.leadIn else ShortArray(0)
         val samples = if (robust) 16800 + intro.size + count*(Tones.samples+GAP) else frame.samples
         val seconds = (samples + Modem.RATE - 1) / Modem.RATE
+        fun emit(active: () -> Boolean, play: (ShortArray) -> Unit, progress: (Int) -> Unit) {
+            play(intro)
+            val gap = ShortArray(GAP)
+            for (i in 0 until count) {
+                if (!active()) break
+                play(pcm(i))
+                play(gap)
+                progress(i+1)
+            }
+        }
+
         fun pcm(i: Int) = if (robust) Tones.encode(blocks[i]) else packets[i].pcm()
     }
 

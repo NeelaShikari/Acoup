@@ -29,6 +29,8 @@ class Main : Activity() {
     private var transfer: Digital.Transfer? = null
     private var encoded: Digital.Frame? = null
     private lateinit var engine: Button
+    private lateinit var bars: Button
+    private lateinit var export: Button
     private lateinit var selfTest: Button
     private lateinit var quality: Button
     private var picture: Bitmap? = null
@@ -81,7 +83,7 @@ class Main : Activity() {
             setOnClickListener { click() }
         }
         add(label("Acoup", 34f), 50, 0)
-        add(label("SOUND   /   IMAGE      •      0.7", 12f).apply { setTextColor(mint) }, 24, 0)
+        add(label("SOUND   /   IMAGE      •      0.7.1", 12f).apply { setTextColor(mint) }, 24, 0)
         val tabs = LinearLayout(this)
         sendTab = button("Send") { sending = true; refresh() }
         receiveTab = button("Receive") { sending = false; refresh() }
@@ -151,6 +153,31 @@ class Main : Activity() {
         selfTest = button("Test digital audio silently") { testDigital() }
         selfTest.background = shape(panel)
         add(selfTest,48)
+        bars = button("Send test bars · 26 s") {
+            runJob("Playing the reference WAV…") { id ->
+                val pcm = assets.open("bars.wav").use(Wave::readFixture)
+                val gaps = Audio.playFixture(pcm) { generation == id }
+                post(id) { refresh("Test finished · Android buffer underruns $gaps") }
+            }
+        }
+        export = button("Save WAV for PC comparison") {
+            val frame = transfer ?: return@button
+            runJob("Saving the exact digital signal…") { id ->
+                val dir = checkNotNull(getExternalFilesDir(null))
+                val temp = java.io.File(dir,"signal.tmp")
+                try {
+                    temp.outputStream().buffered().use { Wave.write(frame,it) { generation == id } }
+                    if (generation == id) {
+                        check(temp.renameTo(java.io.File(dir,"signal.wav")))
+                        post(id) { refresh("WAV saved in app storage. Run Copy-Acoup-WAV on the PC.") }
+                    }
+                } finally { temp.delete() }
+            }
+        }
+        for (control in listOf(bars,export)) {
+            control.background = shape(panel)
+            add(control,48)
+        }
         setContentView(root)
         refresh()
     }
@@ -162,6 +189,8 @@ class Main : Activity() {
         engine.text = "${selected.title}   ↻"
         transfer = encoded?.let { Digital.Transfer(it, selected == Engine.ROBUST) }
         selfTest.visibility = if (sending && digital && encoded != null) View.VISIBLE else View.GONE
+        bars.visibility = if (sending) View.VISIBLE else View.GONE
+        export.visibility = selfTest.visibility
         quality.visibility = if (sending && picture != null) View.VISIBLE else View.GONE
         picture?.let {
             val size = Scan.Size(it.width, it.height)
@@ -263,6 +292,8 @@ class Main : Activity() {
         busy = true
         engine.visibility = View.GONE
         selfTest.visibility = View.GONE
+        bars.visibility = View.GONE
+        export.visibility = View.GONE
         quality.visibility = View.GONE
         micMode.visibility = View.GONE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -288,13 +319,13 @@ class Main : Activity() {
             val frame = transfer ?: return refresh("Choose another photo or switch to Analog.")
             bar.max = frame.count
             runJob(if (frame.robust) "Playing the four-tone warm-up…" else "Sending digital audio…") { id ->
-                Audio.sendDigital(frame, { generation == id }) { n ->
+                val gaps = Audio.sendDigital(frame, { generation == id }) { n ->
                     post(id) {
                         bar.progress = n
                         status.text = "Digital · Packet $n of ${frame.count}"
                     }
                 }
-                post(id) { refresh("Playback finished. Check the receiving phone.") }
+                post(id) { refresh("Playback finished · Android buffer underruns $gaps") }
             }
             return
         }

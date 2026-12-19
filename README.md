@@ -1,4 +1,8 @@
-# Acoup 0.7
+# Acoup 0.7.1
+
+For a controlled comparison, use Send test bars in the emulator and compare with playing the original 0.7 test WAV on the PC. The fixture contains the same PCM. Following digital playback the sender reports Android AudioTrack underruns. A zero count cannot rule out Windows or emulator processing.
+
+Save WAV for PC comparison stores the selected digital transmission in app storage, replacing the previous signal.wav. Copy-Acoup-WAV.cmd retrieves it from the running Acoup emulator to the launcher folder. It contains your encoded image. The Android receiver needs no update from 0.7.
 
 Install the same APK on both Android 10+ phones. Begin in a quiet room at close range with moderate volume. Keep both apps visible. Sound carries the image without encryption. Nothing is uploaded.
 
@@ -34,5 +38,6 @@ From the source folder with Kotlin and Java 17 installed, run the following comm
     java -cp checks.jar acoup.RangeTestKt
 
 DigitalTest uses desktop JPEG encoding and verifies the same modem and packet assembly used on Android. It generates four-strip color test WAVs. The sample image is processed locally and is not in that WAV. Actual Android JPEG handling, audio routing and acoustic range require device testing.
+
 
 
