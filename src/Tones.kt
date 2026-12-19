@@ -28,7 +28,37 @@ object Tones {
         return pcm
     }
 
+    // Give audio routing and automatic level control time to settle before any payload.
+    // The four plateaus also give the receiving meter a reference for each carrier.
+    val leadIn = ShortArray(57600) { i ->
+        // End on 1 kHz. A long 1-to-2 kHz transition would mimic analog row zero.
+        val k = 3 - if (i < 19200) (i/192)%4 else (i-19200)/9600
+        val envelope = minOf(1.0,i/480.0,(57599-i)/480.0)
+        (tones[k][i%PERIOD]*envelope).roundToInt().toShort()
+    }
+
+    // Two cascaded biquads suppress bass that leaks into short Goertzel windows.
+    private class HighPass(q: Double) {
+        private val k = tan(PI*660/48000)
+        private val b = 1/(1 + k/q + k*k)
+        private val a1 = 2*(k*k-1)*b
+        private val a2 = (1-k/q+k*k)*b
+        private var z1 = 0.0
+        private var z2 = 0.0
+        fun next(x: Double): Double {
+            val y = b*x + z1
+            z1 = -2*b*x - a1*y + z2
+            z2 = b*x - a2*y
+            return y
+        }
+    }
+
     class Reader(private val accept: (ByteArray) -> Unit) {
+        private val first = HighPass(.5411961)
+        private val second = HighPass(1.306563)
+        var failed = 0
+            private set
+        val pending get() = locked
         var syncs = 0
             private set
         var valid = 0
@@ -44,7 +74,10 @@ object Tones {
             while (offset < count) {
                 val n = min(count-offset,buf.size-end)
                 check(n>0)
-                input.copyInto(buf,end,offset,offset+n)
+                for (i in 0 until n) {
+                    val sample = second.next(first.next(input[offset+i].toDouble()))
+                    buf[end+i] = sample.roundToInt().coerceIn(-32768,32767).toShort()
+                }
                 end += n
                 offset += n
                 process()
@@ -100,7 +133,10 @@ object Tones {
                     valid++
                     accept(data)
                     pos += samples-PERIOD
-                } else pos += training.size*PERIOD
+                } else {
+                    failed++
+                    pos += training.size*PERIOD
+                }
                 locked = false
             }
         }
@@ -132,3 +168,4 @@ object Tones {
         }
     }
 }
+

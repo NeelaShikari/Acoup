@@ -22,7 +22,8 @@ object Digital {
         private val packets = frame.packets
         private val blocks = if (robust) packets.flatMap(Robust::split) else emptyList()
         val count = if (robust) blocks.size else packets.size
-        val samples = if (robust) 16800 + count*(Tones.samples+GAP) else frame.samples
+        val intro = if (robust) Tones.leadIn else ShortArray(0)
+        val samples = if (robust) 16800 + intro.size + count*(Tones.samples+GAP) else frame.samples
         val seconds = (samples + Modem.RATE - 1) / Modem.RATE
         fun pcm(i: Int) = if (robust) Tones.encode(blocks[i]) else packets[i].pcm()
     }

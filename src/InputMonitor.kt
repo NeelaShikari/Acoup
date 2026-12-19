@@ -8,6 +8,12 @@ class InputMonitor {
     private val coeff = DoubleArray(frequencies.size) { 2*cos(2*PI*frequencies[it]/Scan.RATE) }
     private val a = DoubleArray(coeff.size)
     private val b = DoubleArray(coeff.size)
+    // First 400 ms establish background power. Hold the strongest sustained
+    // 60 ms rise at each carrier until the user stops listening.
+    private val floor = DoubleArray(4)
+    private val sum = DoubleArray(4)
+    private val above = IntArray(4)
+    private var windows = 0
     private var n = 0
     private var best = 0.0
     private var hz = 0
@@ -29,11 +35,25 @@ class InputMonitor {
                 for (k in coeff.indices) {
                     val power = a[k]*a[k] + b[k]*b[k] - coeff[k]*a[k]*b[k]
                     val amplitude = 2*sqrt(maxOf(0.0,power))/n
+                    if (k > 0) {
+                        val i = k-1
+                        val energy = amplitude*amplitude
+                        if (windows < 20) floor[i] += energy/20
+                        else {
+                            sum[i] += energy/3
+                            if ((windows-20)%3 == 2) {
+                                val rise = 10*log10((sum[i]+1)/(floor[i]+1))
+                                above[i] = maxOf(above[i],rise.roundToInt())
+                                sum[i] = 0.0
+                            }
+                        }
+                    }
                     if (amplitude > best) {
                         best = amplitude
                         hz = frequencies[k]
                     }
                 }
+                windows++
                 a.fill(0.0)
                 b.fill(0.0)
                 n = 0
@@ -46,9 +66,9 @@ class InputMonitor {
         }
     }
 
-    data class Reading(val peak: Int, val hz: Int, val amplitude: Double)
+    data class Reading(val peak: Int, val hz: Int, val amplitude: Double, val rise: IntArray?)
     fun read(): Reading {
-        val result = Reading(peak, hz, best)
+        val result = Reading(peak, hz, best, if (windows >= 20) above.copyOf() else null)
         peak = 0
         hz = 0
         best = 0.0

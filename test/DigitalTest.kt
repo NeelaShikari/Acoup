@@ -93,7 +93,8 @@ fun main(args: Array<String>) {
 private fun checkRobust(frame: Digital.Frame, strips: List<ByteArray>, wav: File?) {
     val tx = Digital.Transfer(frame,true)
     val pcm = ShortArray(tx.samples)
-    var at = 12000
+    tx.intro.copyInto(pcm,12000)
+    var at = 12000 + tx.intro.size
     for (i in 0 until tx.count) {
         val block = tx.pcm(i)
         block.copyInto(pcm,at)
@@ -111,7 +112,7 @@ private fun checkRobust(frame: Digital.Frame, strips: List<ByteArray>, wav: File
     for (drop in listOf(false,true)) {
         val input = pcm.copyOf()
         if (drop) {
-            var offset = 12000
+            var offset = 12000 + tx.intro.size
             for (packet in frame.packets) {
                 val length = acoup.digital.Tones.samples + Digital.GAP
                 input.fill(0,offset,offset+length)

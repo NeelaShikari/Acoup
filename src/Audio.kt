@@ -59,7 +59,7 @@ object Audio {
                     }
                     val stats = when {
                         robust || tones.syncs > 0 && !analog && digital.syncs == 0 ->
-                            "Robust · Sync ${tones.syncs} · Valid ${tones.valid}"
+                            "Valid ${tones.valid} · Failed ${tones.failed}" + if (tones.pending) " · Reading…" else " · Robust"
                         else -> "Analog ${decoder.syncCount} · Fast ${digital.syncs} · Valid ${assembler.packets}"
                     }
                     meter(monitor.read(), stats, route)
@@ -74,6 +74,7 @@ object Audio {
 
     fun sendDigital(frame: Digital.Transfer, active: () -> Boolean, progress: (Int) -> Unit) {
         playback(active) { play ->
+            play(frame.intro)
             val gap = ShortArray(Digital.GAP)
             for (i in 0 until frame.count) {
                 if (!active()) break

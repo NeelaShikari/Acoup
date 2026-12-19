@@ -81,7 +81,7 @@ class Main : Activity() {
             setOnClickListener { click() }
         }
         add(label("Acoup", 34f), 50, 0)
-        add(label("SOUND   /   IMAGE      •      0.6", 12f).apply { setTextColor(mint) }, 24, 0)
+        add(label("SOUND   /   IMAGE      •      0.7", 12f).apply { setTextColor(mint) }, 24, 0)
         val tabs = LinearLayout(this)
         sendTab = button("Send") { sending = true; refresh() }
         receiveTab = button("Receive") { sending = false; refresh() }
@@ -99,7 +99,7 @@ class Main : Activity() {
         bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 96 }
         add(bar, 8)
         signal = label("", 13f).apply { setTextColor(mint) }
-        add(signal, 64, 2)
+        add(signal, 84, 2)
         val manager = getSystemService(android.media.AudioManager::class.java)
         val raw = manager.getProperty(android.media.AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
         val modes = Audio.Mode.values().filter { raw || it != Audio.Mode.RAW }
@@ -287,7 +287,7 @@ class Main : Activity() {
         if (digital) {
             val frame = transfer ?: return refresh("Choose another photo or switch to Analog.")
             bar.max = frame.count
-            runJob("Sending digital audio…") { id ->
+            runJob(if (frame.robust) "Playing the four-tone warm-up…" else "Sending digital audio…") { id ->
                 Audio.sendDigital(frame, { generation == id }) { n ->
                     post(id) {
                         bar.progress = n
@@ -330,6 +330,7 @@ class Main : Activity() {
                 val reader = Modem.Reader(assembler::accept);
                 { data: ShortArray -> reader.feed(data) }
             }
+            feed(frame.intro)
             for (i in 0 until frame.count) {
                 if (generation != id) return@runJob
                 feed(frame.pcm(i))
@@ -394,10 +395,12 @@ class Main : Activity() {
                         val db = (20 * kotlin.math.log10(reading.amplitude / 32768.0)).toInt()
                         "${reading.hz} Hz at $db dBFS"
                     }
-                    signal.text = "$route · $level · ${mode.title}\nStrongest test tone · $tone\n$syncs"
+                    val peaks = reading.rise?.joinToString(" / ") ?: "Measuring…"
+                    signal.text = "$route · $level · ${mode.title}\nStrongest tone · $tone\n1–4 kHz rise (dB) · $peaks\n$syncs"
                     if (frame == null) status.text = when {
                         peak == 0 -> "No microphone input. Check Android mic access."
-                        else -> "Listening for Digital or Analog…"
+                        reading.rise == null -> "Measuring background sound…"
+                        else -> "Ready · Start the sender now."
                     }
                 }
             }, assembler) { size, y, pixels ->

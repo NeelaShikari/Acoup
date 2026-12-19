@@ -1,12 +1,12 @@
-# Acoup 0.6
+# Acoup 0.7
 
 Install the same APK on both Android 10+ phones. Begin in a quiet room at close range with moderate volume. Keep both apps visible. Sound carries the image without encryption. Nothing is uploaded.
 
 ## Mode selection
 
-Tap the mode button on Send to cycle Digital Robust, Digital Fast and Analog. Both ends need 0.6 for Robust. Fast retains the 0.5 signal. Start a fresh listening session before changing modes.
+Tap the mode button on Send to cycle Digital Robust, Digital Fast and Analog. Use 0.7 at both ends for the new warm-up and filtering. Fast retains the 0.5 signal. Start a fresh listening session before changing modes.
 
-Robust is the default. Each 128-byte block uses four tones, interleaving, convolutional coding and a CRC. One extra XOR block can repair one missing block per group. Robust Sync counts detected training sequences, and Valid counts blocks passing CRC. The receiver can finish before the redundant header. If all strips are missing, compare Sync and Valid before stopping.
+Robust is the default. Each 128-byte block uses four tones, interleaving, convolutional coding and a CRC. One extra XOR block can repair one missing block per group. Robust begins with a 1.2-second warm-up. Wait for Ready before starting playback. The four dB readings show the strongest 60 ms increases at 1, 2, 3 and 4 kHz relative to the initial 400 ms of background audio. They include any other sounds at those frequencies. Reading indicates a pending block. Valid and Failed count completed CRC checks only. A missed sync increments neither counter. The receiver can finish before the redundant header. If all strips are missing, compare Sync and Valid before stopping.
 
 ## Try Digital
 1. On the receiver select Receive, Standard mic, Start listening.
@@ -31,6 +31,8 @@ From the source folder with Kotlin and Java 17 installed, run the following comm
     java -cp checks.jar acoup.ScanTestKt
     java -cp checks.jar acoup.DigitalTestKt sample.png fast.wav robust.wav
     java -cp checks.jar acoup.BurstTestKt
+    java -cp checks.jar acoup.RangeTestKt
 
 DigitalTest uses desktop JPEG encoding and verifies the same modem and packet assembly used on Android. It generates four-strip color test WAVs. The sample image is processed locally and is not in that WAV. Actual Android JPEG handling, audio routing and acoustic range require device testing.
+
 
