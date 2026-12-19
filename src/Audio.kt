@@ -1,6 +1,7 @@
 package acoup
 
 import android.media.*
+import acoup.digital.Modem
 
 object Audio {
     private const val PCM = AudioFormat.ENCODING_PCM_16BIT
@@ -12,21 +13,31 @@ object Audio {
     }
 
     fun listen(mode: Mode, active: () -> Boolean,
-               meter: (InputMonitor.Reading, Int, String) -> Unit, line: (Scan.Size, Int, IntArray) -> Unit) {
+               meter: (InputMonitor.Reading, String, String) -> Unit,
+               assembler: Digital.Assembler, line: (Scan.Size, Int, IntArray) -> Unit) {
         val channel = AudioFormat.CHANNEL_IN_MONO
         val recorder = AudioRecord(mode.source, Scan.RATE, channel, PCM, Scan.RATE)
         try {
             recorder.startRecording()
             check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
-            val decoder = Scan.Decoder(line)
+            var analog = false
+            val decoder = Scan.Decoder { size, y, pixels ->
+                if (assembler.packets == 0) {
+                    analog = true
+                    line(size,y,pixels)
+                }
+            }
+            val digital = Modem.Reader(assembler::accept)
             val chunk = ShortArray(2048)
             var samples = 0
             val monitor = InputMonitor()
             while (active()) {
                 val count = recorder.read(chunk, 0, chunk.size)
                 check(count > 0)
+                // Digital demodulation uses unfiltered PCM. The analog decoder uses the high-pass filter.
+                if (!analog) digital.feed(chunk,count)
                 monitor.process(chunk, count)
-                decoder.feed(chunk, count)
+                if (assembler.packets == 0) decoder.feed(chunk, count)
 
                 samples += count
                 if (samples >= Scan.RATE / 5) {
@@ -36,7 +47,8 @@ object Audio {
                         null -> "Mic"
                         else -> "External mic"
                     }
-                    meter(monitor.read(), decoder.syncCount, route)
+                    val stats = "Analog ${decoder.syncCount} · Digital ${digital.syncs} · Valid ${assembler.packets}"
+                    meter(monitor.read(), stats, route)
                     samples = 0
 
                 }
@@ -46,7 +58,29 @@ object Audio {
         }
     }
 
+    fun sendDigital(frame: Digital.Frame, active: () -> Boolean, progress: (Int) -> Unit) {
+        playback(active) { play ->
+            val gap = ShortArray(Digital.GAP)
+            for ((i, packet) in frame.packets.withIndex()) {
+                if (!active()) break
+                play(packet.pcm())
+                play(gap)
+                progress(i+1)
+            }
+        }
+    }
+
     fun send(size: Scan.Size, pixels: IntArray, active: () -> Boolean, progress: (Int) -> Unit) {
+        playback(active) { play ->
+            for (i in 0 until size.height) {
+                if (!active()) break
+                play(Scan.encode(size.rowAt(i),pixels,size))
+                progress(i+1)
+            }
+        }
+    }
+
+    private fun playback(active: () -> Boolean, emit: ((ShortArray) -> Unit) -> Unit) {
         val track = AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
             .setAudioFormat(AudioFormat.Builder().setSampleRate(Scan.RATE)
@@ -65,11 +99,7 @@ object Audio {
                 }
             }
             play(ShortArray(12000))
-            repeat(size.height) {
-                if (!active()) return
-                play(Scan.encode(size.rowAt(it), pixels, size))
-                progress(it + 1)
-            }
+            emit(::play)
             play(ShortArray(4800))
             val deadline = android.os.SystemClock.elapsedRealtime() + 2500
             while (active() && track.playbackHeadPosition < written) {

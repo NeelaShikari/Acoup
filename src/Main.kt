@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.view.*
 import android.widget.*
 import java.util.concurrent.Executors
+import acoup.digital.Modem
 
 
 class Main : Activity() {
@@ -19,6 +20,10 @@ class Main : Activity() {
     private var sending = true
     private var source: Bitmap? = null
     private var detailed = false
+    private var digital = true
+    private var encoded: Digital.Frame? = null
+    private lateinit var engine: Button
+    private lateinit var selfTest: Button
     private lateinit var quality: Button
     private var picture: Bitmap? = null
     private var received: Bitmap? = null
@@ -70,7 +75,7 @@ class Main : Activity() {
             setOnClickListener { click() }
         }
         add(label("Acoup", 34f), 50, 0)
-        add(label("SOUND   /   IMAGE      •      0.4", 12f).apply { setTextColor(mint) }, 24, 0)
+        add(label("SOUND   /   IMAGE      •      0.5", 12f).apply { setTextColor(mint) }, 24, 0)
         val tabs = LinearLayout(this)
         sendTab = button("Send") { sending = true; refresh() }
         receiveTab = button("Receive") { sending = false; refresh() }
@@ -99,10 +104,15 @@ class Main : Activity() {
         }
         micMode.background = shape(panel)
         add(micMode, 48)
+        engine = button("") {
+            digital = !digital
+            refresh()
+        }
+        engine.background = shape(panel)
+        add(engine,48)
         quality = button("") {
             detailed = !detailed
-            resize()
-            refresh()
+            source?.let { prepare(it) }
         }
         quality.background = shape(panel)
         add(quality, 48)
@@ -128,6 +138,9 @@ class Main : Activity() {
         }
         add(action, 54)
         add(secondary, 48)
+        selfTest = button("Test digital audio silently") { testDigital() }
+        selfTest.background = shape(panel)
+        add(selfTest,48)
         setContentView(root)
         refresh()
     }
@@ -135,11 +148,15 @@ class Main : Activity() {
     private fun refresh(message: String? = null) {
         busy = false
         signal.visibility = View.GONE
+        engine.visibility = if (sending) View.VISIBLE else View.GONE
+        engine.text = if (digital) "Digital · JPEG 85   ↻" else "Analog · Two passes   ↻"
+        selfTest.visibility = if (sending && digital && encoded != null) View.VISIBLE else View.GONE
         quality.visibility = if (sending && picture != null) View.VISIBLE else View.GONE
         picture?.let {
             val size = Scan.Size(it.width, it.height)
             val name = if (detailed) "Detail" else "Standard"
-            quality.text = "$name · ${it.width} × ${it.height} · ~${size.seconds}s   ↻"
+            val duration = if (digital) encoded?.seconds else size.seconds
+            quality.text = "$name · ${it.width} × ${it.height} · ~${duration ?: "?"}s   ↻"
         }
         micMode.visibility = if (sending) View.GONE else View.VISIBLE
         micMode.text = "Mic mode · ${mode.title}   ↻"
@@ -161,8 +178,8 @@ class Main : Activity() {
         secondary.background = shape(panel)
         secondary.text = if (sending) "Change image" else "Save PNG"
         status.text = message ?: when {
-            !sending -> "Start listening before the sender plays. Keep Acoup open."
-            picture == null -> "Choose a photo for a two-pass sound scan."
+            !sending -> "Digital and analog are detected automatically. Start listening first."
+            picture == null -> "Choose a photo. Tap the mode above to switch formats."
             else -> "Use the phone speaker at moderate volume. Start the receiver first."
         }
         bar.progress = 0
@@ -182,15 +199,25 @@ class Main : Activity() {
         }
     }
 
-    private fun resize() {
-        val original = source ?: return
+    private fun prepare(original: Bitmap) {
+        runJob("Preparing image…") { id -> prepareImage(original,id) }
+    }
+
+    private fun prepareImage(original: Bitmap, id: Int) {
         val size = Scan.fit(original.width, original.height, if (detailed) 192 else 128)
         val result = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
         Canvas(result).apply {
             drawColor(Color.BLACK)
             drawBitmap(original, null, Rect(0, 0, size.width, size.height), Paint(Paint.FILTER_BITMAP_FLAG))
         }
-        picture = result
+        val frame = runCatching { StripCodec.encode(result) }.getOrNull()
+        post(id) {
+            source = original
+            picture = result
+            encoded = frame
+            if (frame == null) digital = false
+            refresh(if (frame == null) "JPEG preparation failed. Analog is available." else null)
+        }
     }
 
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
@@ -198,8 +225,7 @@ class Main : Activity() {
         val uri = data?.data ?: return
         if (result != RESULT_OK) return
         if (request == 1) runJob("Opening image…") { id ->
-            val bitmap = load(uri)
-            post(id) { source = bitmap; resize(); refresh() }
+            prepareImage(load(uri),id)
         } else if (request == 2) {
             val bitmap = pendingSave ?: return
             runJob("Saving…") { id ->
@@ -224,6 +250,8 @@ class Main : Activity() {
     private fun runJob(message: String, task: (Int) -> Unit) {
         val id = ++generation
         busy = true
+        engine.visibility = View.GONE
+        selfTest.visibility = View.GONE
         quality.visibility = View.GONE
         micMode.visibility = View.GONE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -245,6 +273,20 @@ class Main : Activity() {
 
     private fun transmit() {
         val bitmap = picture ?: return
+        if (digital) {
+            val frame = encoded ?: return refresh("Choose another photo or switch to Analog.")
+            bar.max = frame.packets.size
+            runJob("Sending digital audio…") { id ->
+                Audio.sendDigital(frame, { generation == id }) { n ->
+                    post(id) {
+                        bar.progress = n
+                        status.text = "Digital · Packet $n of ${frame.packets.size}"
+                    }
+                }
+                post(id) { refresh("Playback finished. Check the receiving phone.") }
+            }
+            return
+        }
         val size = Scan.Size(bitmap.width, bitmap.height)
         bar.max = size.height
         runJob("Sending…") { id ->
@@ -260,11 +302,69 @@ class Main : Activity() {
         }
     }
 
+    private fun testDigital() {
+        val frame = encoded ?: return
+        bar.max = frame.packets.size
+        runJob("Testing JPEG and audio locally…") { id ->
+            var decoded = 0
+            val assembler = Digital.Assembler({}, { size, y, bytes ->
+                val pixels = StripCodec.decode(size,y,bytes)
+                if (pixels != null) decoded += pixels.size / size.width
+                pixels != null
+            }, {})
+            val reader = Modem.Reader(assembler::accept)
+            for ((i, packet) in frame.packets.withIndex()) {
+                if (generation != id) return@runJob
+                reader.feed(packet.pcm())
+                reader.feed(ShortArray(Digital.GAP))
+                post(id) { bar.progress = i + 1 }
+            }
+            post(id) {
+                val ok = decoded == picture?.height && assembler.packets == frame.packets.size
+                refresh(if (ok) "Local test passed · $decoded rows decoded. Speakers and mic untested."
+                        else "Local test failed · $decoded rows decoded.")
+            }
+        }
+    }
+
     private fun listen() {
         var frame: Bitmap? = null
         var seen = BooleanArray(0)
         var count = 0
         runJob("Listening for Acoup…") { id ->
+            val assembler = Digital.Assembler({ size ->
+                post(id) {
+                    frame = Bitmap.createBitmap(size.width,size.height,Bitmap.Config.ARGB_8888)
+                    frame?.eraseColor(Color.BLACK)
+                    count = 0
+                    bar.max = size.height
+                    preview.setImageBitmap(frame)
+                    status.text = "Digital · Waiting for image strips…"
+                }
+            }, { size, y, bytes ->
+                val pixels = StripCodec.decode(size,y,bytes)
+                if (pixels != null) post(id) {
+                    val image = frame ?: return@post
+                    val rows = pixels.size/size.width
+                    image.setPixels(pixels,0,size.width,0,y,size.width,rows)
+                    count += rows
+                    bar.progress = count
+                    received = image
+                    preview.invalidate()
+                    status.text = "Digital · $count of ${size.height} rows"
+                    if (count == size.height) {
+                        generation++
+                        refresh("Digital · All $count rows received")
+                    }
+                }
+                pixels != null
+            }, {
+                post(id) {
+                    generation++
+                    refresh(if (count == 0) "No strips decoded. Retry or use Analog."
+                        else "Digital · $count of ${bar.max} rows received · Partial image")
+                }
+            })
             Audio.listen(mode, { generation == id }, { reading, syncs, route ->
                 val peak = reading.peak
                 post(id) {
@@ -277,14 +377,13 @@ class Main : Activity() {
                         val db = (20 * kotlin.math.log10(reading.amplitude / 32768.0)).toInt()
                         "${reading.hz} Hz at $db dBFS"
                     }
-                    signal.text = "$route · $level · ${mode.title}\nStrongest test tone · $tone\nSync $syncs    •    Rows $count"
-                    if (count == 0) status.text = when {
+                    signal.text = "$route · $level · ${mode.title}\nStrongest test tone · $tone\n$syncs"
+                    if (frame == null) status.text = when {
                         peak == 0 -> "No microphone input. Check Android mic access."
-                        syncs == 0 -> "Listening for the 1 kHz sync tone…"
-                        else -> "Tone detected. Waiting for a valid row…"
+                        else -> "Listening for Digital or Analog…"
                     }
                 }
-            }) { size, y, pixels ->
+            }, assembler) { size, y, pixels ->
                 post(id) {
                     val (width, height) = size
                     if (frame == null || y == 0) {

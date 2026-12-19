@@ -1,16 +1,28 @@
-# Acoup 0.4
+# Acoup 0.5
 
-After choosing an image, tap the size button to switch Standard and Detail. Dimensions are rounded to even pixels. Standard caps the long edge at 128 pixels and Detail at 192. For a 16 by 10 image these take about 51 and 102 seconds. The receiver reads the dimensions in each row and checks an 8-bit CRC over the address and size. The 128 by 96 format retains its original v0.3 header. Update both devices for other dimensions.
+Install the same APK on both Android 10+ phones. Begin in a quiet room at close range with moderate volume. Keep both apps visible. Sound carries the image without encryption. Nothing is uploaded.
 
-Use the same APK on both Android 10+ phones. In a quiet room place them about 30 cm apart. Select Receive and Start listening on one, then choose and send an image on the other. Keep both apps visible. Use moderate speaker volume. The sound is audible to anyone nearby and carries the image without encryption.
+## Try Digital
+1. On the receiver select Receive, Standard mic, Start listening.
+2. On the sender choose a photo. Tap the size control to change Standard (up to 128 pixels) or Detail (up to 192). The estimate includes a backup header and pauses. Tap Test digital audio silently for an optional local JPEG and PCM round trip.
+3. Tap Send with sound. The receiver recognizes the format and displays strips as they arrive. Use Save PNG when complete. If playback ends with the receiver still waiting, tap Stop to save a partial image.
+4. If Digital stays at zero, move closer or try Analog. Digital counts recognized packet headers and Valid counts accepted packets. Start a fresh listening session before changing formats.
 
-The first pass duplicates even rows. The second replaces the duplicates with odd rows. If the last row is missed, tap Stop before saving the partial image. Addresses are checked, but color data is analog FM and can be distorted. All rows received does not guarantee fidelity.
+Digital uses JPEG quality 85, 16-row strips and 48 kHz differential QPSK. A convolutional code corrects some bit errors. CRC-32 rejects corrupted packets. A second copy of the shared JPEG bytes at the end lets the decoder recover if it missed the first header. Missing strips remain blank. There is no automatic retransmission. Android JPEG output varies by device. The earlier desktop lab uses a different packet format.
+
+## Analog fallback
+Tap Digital on the sender to switch to the v0.4 two-pass format. The first pass duplicates even rows. The second replaces them with odd rows. A received row can still contain color noise. The v0.5 receiver also understands v0.3 analog scans.
 
 ## Build
+
 The supplied APK was built using build.ps1 in the original workspace with the adjacent work directory. For a separate checkout use Gradle 8.10.2, Java 17 and Android SDK 35 with gradle assembleDebug at the project root. This alternate Gradle path has not been tested. The debug signing key stays outside the source archive.
 
-## Test
-Compile src/Scan.kt, src/InputMonitor.kt and test/ScanTest.kt together with kotlinc -include-runtime -d test.jar and run java -jar test.jar. This exercises the PCM stream with random noise and a damaged row header. Acoustic range, echo, microphone processing and Android UI behavior require phone testing.
 
+## PC tests
+From the source folder with Kotlin and Java 17 installed, run the following commands.
 
+    kotlinc src/Scan.kt src/InputMonitor.kt src/Digital.kt src/Modem.kt test -include-runtime -d checks.jar
+    java -cp checks.jar acoup.ScanTestKt
+    java -cp checks.jar acoup.DigitalTestKt sample.png bars.wav
 
+DigitalTest uses desktop JPEG encoding and verifies the same modem and packet assembly used on Android. It generates a four-strip color test WAV. The sample image is processed locally and is not in that WAV. Actual Android JPEG handling, audio routing and acoustic range require device testing.

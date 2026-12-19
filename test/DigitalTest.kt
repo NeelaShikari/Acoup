@@ -1,0 +1,90 @@
+package acoup
+
+import acoup.digital.Modem
+import java.awt.image.BufferedImage
+import java.io.*
+import javax.imageio.*
+import javax.imageio.stream.MemoryCacheImageOutputStream
+import javax.sound.sampled.*
+import kotlin.random.Random
+
+fun main(args: Array<String>) {
+    val source = ImageIO.read(File(args[0]))
+    val size = Scan.Size(192,120)
+    val original = BufferedImage(size.width,size.height,BufferedImage.TYPE_INT_RGB)
+    val g = original.createGraphics()
+    g.drawImage(source.getScaledInstance(192,120,java.awt.Image.SCALE_AREA_AVERAGING),0,0,null)
+    g.dispose()
+    val bars = BufferedImage(128,64,BufferedImage.TYPE_INT_RGB)
+    val palette = intArrayOf(0xffffff,0xffff00,0x00ffff,0x00ff00,0xff00ff,0xff0000,0x0000ff,0x888888)
+    for (x in 0 until bars.width) for (y in 0 until bars.height)
+        bars.setRGB(x,y,palette[(x/16+y/16)%8])
+    for (image in listOf(original,bars)) {
+        val shape = Scan.Size(image.width,image.height)
+        val strips = (0 until shape.height step Digital.ROWS).map { y ->
+            val strip = BufferedImage(shape.width,Digital.ROWS,BufferedImage.TYPE_INT_RGB)
+            val graphics = strip.createGraphics()
+            graphics.drawImage(image,0,-y,null)
+            graphics.dispose()
+            val bytes = ByteArrayOutputStream()
+            val writer = ImageIO.getImageWritersByFormatName("jpeg").next()
+            try {
+                MemoryCacheImageOutputStream(bytes).use {
+                    writer.output = it
+                    val params = writer.defaultWriteParam
+                    params.compressionMode = ImageWriteParam.MODE_EXPLICIT
+                    params.compressionQuality = .85f
+                    writer.write(null,IIOImage(strip,null,null),params)
+                }
+            } finally { writer.dispose() }
+            bytes.toByteArray()
+        }
+        val frame = Digital.pack(shape,strips)
+        val pcm = ShortArray(frame.samples)
+        var pos = 12000
+        val positions = mutableListOf<Int>()
+        for (packet in frame.packets) {
+            positions.add(pos)
+            val audio = packet.pcm()
+            audio.copyInto(pcm,pos)
+            pos += audio.size + Digital.GAP
+        }
+        check(pos + 4800 == pcm.size)
+        if (image === bars) {
+            val bytes = java.nio.ByteBuffer.allocate(2*pcm.size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            bytes.asShortBuffer().put(pcm)
+            val format = AudioFormat(48000f,16,1,true,false)
+            AudioInputStream(bytes.array().inputStream(),format,pcm.size.toLong()).use {
+                AudioSystem.write(it,AudioFileFormat.Type.WAVE,File(args[1]))
+            }
+        }
+        for (loss in listOf(-1,0,2)) {
+            val input = pcm.copyOf()
+            if (loss >= 0) input.fill(0,positions[loss],positions[loss+1])
+            val rng = Random(43)
+            if (loss != -1) for (i in input.indices.reversed()) {
+                val delay = if(i>=264) input[i-264].toInt() else 0
+                input[i] = (.05*input[i]+.029*delay+rng.nextInt(-250,251)).toInt().toShort()
+            }
+            val seen = mutableSetOf<Int>()
+            var finished = false
+            val assembler = Digital.Assembler({check(it==shape)}, { _, y, data ->
+                val i = y/Digital.ROWS
+                check(seen.add(i) && data.contentEquals(strips[i]))
+                check(ImageIO.read(data.inputStream()).width == shape.width)
+                true
+            }, { finished = true })
+            val reader = Modem.Reader(assembler::accept)
+            val analog = Scan.Decoder { _,_,_ -> error("False analog detection") }
+            val monitor = InputMonitor()
+            for (i in input.indices step 2048) {
+                val chunk = input.copyOfRange(i,minOf(i+2048,input.size))
+                reader.feed(chunk)
+                monitor.process(chunk,chunk.size)
+                if (assembler.packets==0) analog.feed(chunk,chunk.size)
+            }
+            println("$shape seconds=${pcm.size/48000.0} dropped=$loss received=$seen")
+            check(finished && seen == strips.indices.filter { it+1 != loss }.toSet())
+        }
+    }
+}
