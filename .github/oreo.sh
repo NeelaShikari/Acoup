@@ -33,7 +33,22 @@ sleep 3
 adb shell uiautomator dump /sdcard/acoup.xml
 adb shell cat /sdcard/acoup.xml > "$RUNNER_TEMP/screen.xml"
 grep -q 'Choose image' "$RUNNER_TEMP/screen.xml" || { adb logcat -d -b crash; exit 1; }
+grep -q 'Digital · 4-FSK' "$RUNNER_TEMP/screen.xml"
+grep -q 'Symbol duration · 1.5 ms' "$RUNNER_TEMP/screen.xml"
 echo "Acoup opened on Android 8.0."
+read -r sx sy < <(python3 - "$RUNNER_TEMP/screen.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+button = next(n for n in ET.parse(sys.argv[1]).iter('node') if n.get('text','').startswith('Symbol duration'))
+x0, y0, x1, y1 = map(int, re.findall(r"\d+", button.attrib["bounds"]))
+print((x0+x1)//2, (y0+y1)//2)
+PY
+)
+for duration in 1.75 2 1.25 1.5; do
+  adb shell input tap "$sx" "$sy"
+  adb shell uiautomator dump /sdcard/acoup.xml
+  adb shell cat /sdcard/acoup.xml > "$RUNNER_TEMP/screen.xml"
+  grep -Fq "Symbol duration · $duration ms" "$RUNNER_TEMP/screen.xml"
+done
 # Locate by label so this works with different screen densities.
 read -r x y < <(python3 - "$RUNNER_TEMP/screen.xml" <<'PY'
 import re, sys, xml.etree.ElementTree as ET

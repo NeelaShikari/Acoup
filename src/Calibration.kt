@@ -39,7 +39,7 @@ object Calibration {
     private fun profiles(test: Test) = if (test==Test.SPEED) speed else quick
 
     // Distinct rising and falling chirps mark the sweep and each short packet.
-    private class Marker(ms: Int, private val from: Int, private val to: Int) {
+    internal class Marker(ms: Int, private val from: Int, private val to: Int) {
         val length = ms*MS
         private fun phase(i: Int) = 2*PI*i/RATE*(from + (to-from)*i/(2.0*length))
         private val re = DoubleArray(length) { cos(phase(it)) }
@@ -73,10 +73,10 @@ object Calibration {
 
     private val start = Marker(80,1400,4400)
     private val speedStart = Marker(80,850,5600)
-    private val sync = Marker(24,4400,1400)
+    internal val sync = Marker(24,4400,1400)
     private val sweepAt = start.length+QUIET
     private val packetsAt = sweepAt+8*SLOT
-    private fun span(p: Profile) = sync.length + GAP + (p.symbols+1)*p.period + GAP
+    internal fun span(p: Profile) = sync.length + GAP + (p.symbols+1)*p.period + GAP
     private fun length(test: Test) = packetsAt + TRIALS*profiles(test).sumOf(::span) + 200*MS
     fun seconds(test: Test) = ceil((length(test)+LEAD).toDouble()/RATE).toInt()
 
@@ -96,27 +96,7 @@ object Calibration {
         }
         var at = LEAD+packetsAt
         for (p in profiles(test)) for (payload in payloads.getValue(p.bytes)) {
-            sync.pcm.copyInto(pcm,at)
-            var cursor = at+sync.length+GAP
-            val pairs = Trellis.encode(payload)
-            val turns = if (p.tones==8) EightFsk.pack(pairs) else pairs
-            var phase = 0
-            for (t in -1 until p.symbols) {
-                val turn = if (t<0) 0 else turns[t]
-                val k = if (p.fsk) p.khz+turn else p.khz
-                if (!p.fsk) phase = (phase+turn) and 3
-                for (j in 0 until p.period) {
-                    val value = when (phase) {
-                        0 -> cosine[k][j]
-                        1 -> -sine[k][j]
-                        2 -> -cosine[k][j]
-                        else -> sine[k][j]
-                    }
-                    pcm[cursor++] = (14000*value).roundToInt().toShort()
-                }
-                // All periods are multiples of a quarter cycle at 1 kHz.
-                if (p.fsk) phase = (phase+k*(p.period/12)) and 3
-            }
+            writePacket(pcm,at,p,payload)
             at += span(p)
         }
         return pcm
@@ -195,7 +175,7 @@ object Calibration {
                     val mark = sync.find(pcm,predicted-6*MS,predicted+6*MS)
                     if (mark<0 || mark+span(p)>end) missed++ else {
                         drift = (mark-at).coerceIn(-100*MS,100*MS)
-                        val result = demodulate(p,mark+sync.length+GAP)
+                        val result = demodulate(pcm,mark,p)
                         if (result.contentEquals(payload)) passed++
                         for (i in payload.indices) {
                             errors += ((payload[i].toInt() xor result[i].toInt()) and 255).countOneBits()
@@ -208,41 +188,68 @@ object Calibration {
             return Report(detected,tones,scores,pcm.count { abs(it.toInt())>=32760 }>RATE/100)
         }
 
-        private fun demodulate(p: Profile, at: Int): ByteArray {
-            val decoder = Trellis.Decoder(p.bytes)
-            val metric = DoubleArray(maxOf(4,p.tones))
-            val eight = if (p.tones==8) EightFsk(decoder) else null
-            var lastX = 0.0
-            var lastY = 0.0
-            for (t in -1 until p.symbols) {
-                val pos = at+(t+1)*p.period
-                var sum = 1.0
-                for (k in p.khz..(if (p.fsk) p.khz+p.tones-1 else p.khz)) {
-                    var x = 0.0
-                    var y = 0.0
-                    for (j in 0 until p.period) {
-                        val s = pcm[pos+j]
-                        x += s*cosine[k][j]
-                        y -= s*sine[k][j]
-                    }
-                    if (p.fsk) {
-                        metric[k-p.khz] = x*x+y*y
-                        sum += x*x+y*y
-                    } else {
-                        metric[0] = lastX*x+lastY*y
-                        metric[1] = lastX*y-lastY*x
-                        metric[2] = -metric[0]
-                        metric[3] = -metric[1]
-                        lastX = x
-                        lastY = y
-                    }
+    }
+
+    internal fun writePacket(pcm: ShortArray, at: Int, p: Profile, payload: ByteArray) {
+        require(payload.size==p.bytes)
+        sync.pcm.copyInto(pcm,at)
+        var cursor = at+sync.length+GAP
+        val pairs = Trellis.encode(payload)
+        val turns = if (p.tones==8) EightFsk.pack(pairs) else pairs
+        var phase = 0
+        for (t in -1 until p.symbols) {
+            val turn = if (t<0) 0 else turns[t]
+            val k = if (p.fsk) p.khz+turn else p.khz
+            if (!p.fsk) phase = (phase+turn) and 3
+            for (j in 0 until p.period) {
+                val value = when (phase) {
+                    0 -> cosine[k][j]
+                    1 -> -sine[k][j]
+                    2 -> -cosine[k][j]
+                    else -> sine[k][j]
                 }
-                if (p.fsk) for (k in metric.indices) metric[k] /= sum
-                if (t>=0) {
-                    if (eight!=null) eight.push(t,metric) else decoder.push(t,metric)
+                pcm[cursor++] = (14000*value).roundToInt().toShort()
+            }
+            // All periods are multiples of a quarter cycle at 1 kHz.
+            if (p.fsk) phase = (phase+k*(p.period/12)) and 3
+        }
+    }
+
+    internal fun demodulate(pcm: ShortArray, mark: Int, p: Profile): ByteArray {
+        val at = mark+sync.length+GAP
+        val decoder = Trellis.Decoder(p.bytes)
+        val metric = DoubleArray(maxOf(4,p.tones))
+        val eight = if (p.tones==8) EightFsk(decoder) else null
+        var lastX = 0.0
+        var lastY = 0.0
+        for (t in -1 until p.symbols) {
+            val pos = at+(t+1)*p.period
+            var sum = 1.0
+            for (k in p.khz..(if (p.fsk) p.khz+p.tones-1 else p.khz)) {
+                var x = 0.0
+                var y = 0.0
+                for (j in 0 until p.period) {
+                    val s = pcm[pos+j]
+                    x += s*cosine[k][j]
+                    y -= s*sine[k][j]
+                }
+                if (p.fsk) {
+                    metric[k-p.khz] = x*x+y*y
+                    sum += x*x+y*y
+                } else {
+                    metric[0] = lastX*x+lastY*y
+                    metric[1] = lastX*y-lastY*x
+                    metric[2] = -metric[0]
+                    metric[3] = -metric[1]
+                    lastX = x
+                    lastY = y
                 }
             }
-            return decoder.result()
+            if (p.fsk) for (k in metric.indices) metric[k] /= sum
+            if (t>=0) {
+                if (eight!=null) eight.push(t,metric) else decoder.push(t,metric)
+            }
         }
+        return decoder.result()
     }
 }

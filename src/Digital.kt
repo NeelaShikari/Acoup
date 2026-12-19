@@ -18,16 +18,26 @@ object Digital {
         val seconds = (samples + Modem.RATE - 1) / Modem.RATE
     }
 
-    class Transfer(frame: Frame, val robust: Boolean) {
+    class Transfer(frame: Frame, val robust: Boolean, val timing: Fsk.Timing? = null) {
+        init { require(!robust || timing==null) }
         private val packets = frame.packets
-        private val blocks = if (robust) packets.flatMap(Robust::split) else emptyList()
-        val count = if (robust) blocks.size else packets.size
-        val intro = if (robust) Tones.leadIn else ShortArray(0)
-        val samples = if (robust) 16800 + intro.size + count*(Tones.samples+GAP) else frame.samples
+        private val blocks = when {
+            timing!=null -> packets.flatMap { Robust.split(it,Fsk.BLOCK) }
+            robust -> packets.flatMap { Robust.split(it) }
+            else -> emptyList()
+        }
+        val count = if (blocks.isEmpty()) packets.size else blocks.size
+        val intro = if (robust || timing!=null) Tones.leadIn else ShortArray(0)
+        private val gapSamples = if (timing!=null) 0 else GAP
+        val samples = when {
+            timing!=null -> 16800 + intro.size + count*timing.length
+            robust -> 16800 + intro.size + count*(Tones.samples+GAP)
+            else -> frame.samples
+        }
         val seconds = (samples + Modem.RATE - 1) / Modem.RATE
         fun emit(active: () -> Boolean, play: (ShortArray) -> Unit, progress: (Int) -> Unit) {
             play(intro)
-            val gap = ShortArray(GAP)
+            val gap = ShortArray(gapSamples)
             for (i in 0 until count) {
                 if (!active()) break
                 play(pcm(i))
@@ -36,7 +46,11 @@ object Digital {
             }
         }
 
-        fun pcm(i: Int) = if (robust) Tones.encode(blocks[i]) else packets[i].pcm()
+        fun pcm(i: Int) = when {
+            timing!=null -> Fsk.encode(blocks[i],timing)
+            robust -> Tones.encode(blocks[i])
+            else -> packets[i].pcm()
+        }
     }
 
     fun pack(size: Scan.Size, strips: List<ByteArray>): Frame {

@@ -40,6 +40,7 @@ fun main(args: Array<String>) {
             bytes.toByteArray()
         }
         val frame = Digital.pack(shape,strips)
+        for (timing in Fsk.Timing.values()) checkFsk(frame,strips,timing)
         checkRobust(frame, strips, if (image === bars) File(args[2]) else null)
         val pcm = ShortArray(frame.samples)
         var pos = 12000
@@ -143,5 +144,52 @@ private fun checkRobust(frame: Digital.Frame, strips: List<ByteArray>, wav: File
         }
         println("Robust: ${tx.seconds}s drop=$drop sync=${reader.syncs} valid=${reader.valid}/${tx.count} strips=$got/${strips.size}")
         check(got == strips.size && asm.packets==frame.packets.size)
+    }
+}
+
+private fun checkFsk(frame: Digital.Frame, strips: List<ByteArray>, timing: Fsk.Timing) {
+    val transfer = Digital.Transfer(frame,false,timing)
+    val pcm = ShortArray(transfer.samples)
+    var cursor = 12000
+    transfer.emit({ true },{ data ->
+        data.copyInto(pcm,cursor)
+        cursor += data.size
+    },{})
+    check(cursor+4800==pcm.size)
+    check(transfer.seconds==(pcm.size+47999)/48000)
+    for (damaged in listOf(false,true)) {
+        val rng = Random(10)
+        val first = 12000+transfer.intro.size
+        val input = if (!damaged) pcm else ShortArray(pcm.size) { i ->
+            // Lose the first payload but keep its chirp. Include 50 ppm drift and a delayed reflection.
+            val at = i-i/20000
+            val direct = if (at in first+2304 until first+timing.length) 0 else pcm[at].toInt()
+            val echo = if (at>=137) pcm[at-137].toInt() else 0
+            (.05*direct + .01*echo + rng.nextInt(-100,101)).toInt().toShort()
+        }
+        var rows = 0
+        var complete = false
+        val assembler = Digital.Assembler({}, { _,y,bytes ->
+            check(y==rows*Digital.ROWS && bytes.contentEquals(strips[rows]))
+            rows++
+            true
+        },{ complete = true })
+        val reader = Fsk.Reader(assembler::accept)
+        val analog = Scan.Decoder { _,_,_ -> error("False analog lock") }
+        val monitor = InputMonitor()
+        var offset = 0
+        while (offset<input.size) {
+            val end = minOf(offset+rng.nextInt(256,2049),input.size)
+            val chunk = input.copyOfRange(offset,end)
+            reader.feed(chunk)
+            if (reader.timing==null) {
+                monitor.process(chunk,chunk.size)
+                analog.feed(chunk,chunk.size)
+            }
+            offset = end
+        }
+        println("4-FSK ${timing.label} ${transfer.seconds}s damaged=$damaged valid=${reader.valid}/${transfer.count} strips=$rows")
+        check(reader.timing==timing && complete && rows==strips.size)
+        check(reader.valid==transfer.count-(if (damaged) 1 else 0))
     }
 }

@@ -2,13 +2,13 @@
 
 Acoup sends small images between Android phones using audible sound. The receiver draws each strip as it arrives. No internet connection is needed for transfers.
 
-**[Download Acoup v0.9 APK](https://github.com/NeelaShikari/Acoup/releases/download/v0.9/Acoup-0.9.apk)** · Android 8.0+ · Kotlin · [Version history](CHANGELOG.md)
+**[Download Acoup v0.10 APK](https://github.com/NeelaShikari/Acoup/releases/download/v0.10/Acoup-0.10.apk)** · Android 8.0+ · Kotlin · [Version history](CHANGELOG.md)
 
 **Experimental.** Reception depends on the speaker, microphone, placement and background noise. Reliable range is still under investigation. Avoid sending sensitive images because anyone nearby can record the sound.
 
 ## Calibrate two phones
 
-Use v0.9 on both phones. Select the microphone mode under Receive, then open **Calibrate** on both phones. Tap **Start receiver** on the listening phone. When it says Listening, play either test on the sender. Keep both phones still, use moderate speaker volume and keep earphones out of your ears.
+Use v0.10 on both phones. Select the microphone mode under Receive, then open **Calibrate** on both phones. Tap **Start receiver** on the listening phone. When it says Listening, play either test on the sender. Keep both phones still, use moderate speaker volume and keep earphones out of your ears.
 
 - **Play speed test** takes about 60 seconds. It compares 4-FSK at 2–5 kHz with 8-FSK at 1–8 kHz. Each uses 1.25, 1.5, 1.75 and 2 ms per symbol with 24-byte and 96-byte payloads. The bands differ, so results reflect frequency response as well as tone count.
 - **Play quick test** keeps the 26-second v0.8 comparison of 4-FSK and differential QPSK with 24-byte payloads.
@@ -23,15 +23,19 @@ Use **Copy results** and repeat with the same spacing, orientation and volume. F
 
 For a controlled comparison, use Send test bars in the emulator and compare with playing the original 0.7 test WAV on the PC. The fixture contains the same PCM. Following digital playback the sender reports Android AudioTrack underruns. A zero count cannot rule out Windows or emulator processing.
 
-Save WAV for PC comparison stores the selected digital transmission in app storage, replacing the previous signal.wav. Copy-Acoup-WAV.cmd retrieves it from the running Acoup emulator to the launcher folder. It contains your encoded image. The Android receiver needs no update from 0.7.
+Save WAV for PC comparison stores the selected digital transmission in app storage, replacing the previous signal.wav. Copy-Acoup-WAV.cmd retrieves it from the running Acoup emulator to the launcher folder. It contains your encoded image. Use v0.10 on both devices for the new 4-FSK mode.
 
 Install the same APK on both Android 8.0+ phones. Begin in a quiet room at close range with moderate volume. Keep both apps visible. Sound carries the image without encryption. Nothing is uploaded.
 
 ## Mode selection
 
-Tap the mode button on Send to cycle Digital Robust, Digital Fast and Analog. Use 0.7 at both ends for the new warm-up and filtering. Fast retains the 0.5 signal. Start a fresh listening session before changing modes.
+Tap the mode button on Send to cycle through Digital 4-FSK, Digital Robust, Digital Fast and Analog. Start a fresh listening session for each transmission.
 
-Robust is the default. Each 128-byte block uses four tones, interleaving, convolutional coding and a CRC. One extra XOR block can repair one missing block per group. Robust begins with a 1.2-second warm-up. Wait for Ready before starting playback. The four dB readings show the strongest 60 ms increases at 1, 2, 3 and 4 kHz relative to the initial 400 ms of background audio. They include any other sounds at those frequencies. Reading indicates a pending block. Valid and Failed count completed CRC checks only. A missed sync increments neither counter. The receiver can finish before the redundant header. If strips are missing, record the Valid and Failed counts before stopping.
+**Digital 4-FSK** is the default. Tap **Symbol duration** to cycle through 1.25, 1.5 (default), 1.75 and 2 ms. Longer symbols increase playback time. The size control shows the estimated duration for the selected photo, including the warm-up, repair blocks and backup header. Detailed photos can exceed a minute.
+
+The new mode uses the 2–5 kHz signal from the speed test. Each 96-byte packet carries 84 data bytes, eight bytes of strip information and a four-byte checksum. The receiver tries the four durations until a checksum passes, then keeps that timing for this session. One extra block per strip or header can repair one missing block. The receiver displays the detected duration and counts of valid and failed blocks. Missing chirps are excluded from these counts.
+
+**Digital Robust** retains the previous format. Each 128-byte block uses four tones, interleaving, convolutional coding and a CRC. One extra XOR block can repair one missing block per group. Robust begins with a 1.2-second warm-up. Wait for Ready before starting playback. The four dB readings show the strongest 60 ms increases at 1, 2, 3 and 4 kHz relative to the initial 400 ms of background audio. They include any other sounds at those frequencies. Reading indicates a pending block. Valid and Failed count completed CRC checks only. A missed sync increments neither counter. The receiver can finish before the redundant header. If strips are missing, record the Valid and Failed counts before stopping.
 
 ## Try Digital
 1. On the receiver select Receive, Standard mic, Start listening.
@@ -39,7 +43,7 @@ Robust is the default. Each 128-byte block uses four tones, interleaving, convol
 3. Tap Send with sound. The receiver recognizes the format and displays strips as they arrive. Use Save PNG when complete. If playback ends with the receiver still waiting, tap Stop to save a partial image.
 4. If Digital stays at zero, move closer or try Analog. Digital counts recognized packet headers and Valid counts accepted packets. Start a fresh listening session before changing formats.
 
-Both digital modes use JPEG quality 85 and 16-row strips. Fast uses 48 kHz differential QPSK. A convolutional code corrects some bit errors. CRC-32 rejects corrupted packets. A second copy of the shared JPEG bytes at the end lets the decoder recover if it missed the first header. Missing strips remain blank. There is no automatic retransmission. Android JPEG output varies by device. The earlier desktop lab uses a different packet format.
+All digital modes use JPEG quality 85 and 16-row strips. Fast uses 48 kHz differential QPSK. A convolutional code corrects some bit errors. CRC-32 rejects corrupted packets. A second copy of the shared JPEG bytes at the end lets the decoder recover if it missed the first header. Missing strips remain blank. There is no automatic retransmission. Android JPEG output varies by device. The earlier desktop lab uses a different packet format.
 
 ## Analog fallback
 Tap Digital on the sender to switch to the v0.4 two-pass format. The first pass duplicates even rows. The second replaces them with odd rows. A received row can still contain color noise. The v0.5 receiver also understands v0.3 analog scans.
@@ -52,7 +56,7 @@ The supplied APK was built using build.ps1 in the original workspace with the ad
 ## PC tests
 From the source folder with Kotlin and Java 17 installed, run the following commands.
 
-    kotlinc src/Scan.kt src/InputMonitor.kt src/Digital.kt src/Modem.kt src/Tones.kt src/Trellis.kt src/Robust.kt src/Wave.kt src/Calibration.kt src/EightFsk.kt test -include-runtime -d checks.jar
+    kotlinc src/Scan.kt src/InputMonitor.kt src/Digital.kt src/Modem.kt src/Tones.kt src/Trellis.kt src/Robust.kt src/Fsk.kt src/Wave.kt src/Calibration.kt src/EightFsk.kt test -include-runtime -d checks.jar
     java -cp checks.jar acoup.CalibrationTestKt
     java -cp checks.jar acoup.ScanTestKt
     java -cp checks.jar acoup.DigitalTestKt sample.png fast.wav robust.wav

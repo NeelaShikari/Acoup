@@ -21,9 +21,11 @@ class Main : Activity() {
     private var source: Bitmap? = null
     private var detailed = false
     private enum class Engine(val title: String) {
-        ROBUST("Digital · Robust"), FAST("Digital · Fast"), ANALOG("Analog · Two passes")
+        FSK("Digital · 4-FSK"), ROBUST("Digital · Robust"), FAST("Digital · Fast"), ANALOG("Analog · Two passes")
     }
-    private var selected = Engine.ROBUST
+    private var selected = Engine.FSK
+    private var timing = Fsk.Timing.MS150
+    private lateinit var durationButton: Button
     private val digital get() = selected != Engine.ANALOG
     private var transfer: Digital.Transfer? = null
     private var encoded: Digital.Frame? = null
@@ -92,7 +94,7 @@ class Main : Activity() {
         calibrate.setPadding(dp(14),0,dp(14),0)
         heading.addView(calibrate, LinearLayout.LayoutParams(-2, -1))
         add(heading, 50, 0)
-        add(label("SOUND   /   IMAGE      •      0.9", 12f).apply { setTextColor(mint) }, 24, 0)
+        add(label("SOUND   /   IMAGE      •      0.10", 12f).apply { setTextColor(mint) }, 24, 0)
         val tabs = LinearLayout(this)
         sendTab = button("Send") { sending = true; refresh() }
         receiveTab = button("Receive") { sending = false; refresh() }
@@ -123,14 +125,22 @@ class Main : Activity() {
         add(micMode, 48)
         engine = button("") {
             selected = when (selected) {
+                Engine.FSK -> Engine.ROBUST
                 Engine.ROBUST -> Engine.FAST
                 Engine.FAST -> Engine.ANALOG
-                Engine.ANALOG -> Engine.ROBUST
+                Engine.ANALOG -> Engine.FSK
             }
             refresh()
         }
         engine.background = shape(panel)
         add(engine,48)
+        durationButton = button("") {
+            val choices = Fsk.Timing.values()
+            timing = choices[(timing.ordinal+1)%choices.size]
+            refresh()
+        }
+        durationButton.background = shape(panel)
+        add(durationButton,48)
         quality = button("") {
             detailed = !detailed
             source?.let { prepare(it) }
@@ -196,7 +206,11 @@ class Main : Activity() {
         signal.visibility = View.GONE
         engine.visibility = if (sending) View.VISIBLE else View.GONE
         engine.text = "${selected.title}   ↻"
-        transfer = encoded?.let { Digital.Transfer(it, selected == Engine.ROBUST) }
+        durationButton.visibility = if (sending && selected==Engine.FSK) View.VISIBLE else View.GONE
+        durationButton.text = "Symbol duration · ${timing.label}   ↻"
+        transfer = encoded?.let {
+            Digital.Transfer(it, selected==Engine.ROBUST, timing.takeIf { selected==Engine.FSK })
+        }
         selfTest.visibility = if (sending && digital && encoded != null) View.VISIBLE else View.GONE
         bars.visibility = if (sending) View.VISIBLE else View.GONE
         export.visibility = selfTest.visibility
@@ -294,6 +308,7 @@ class Main : Activity() {
         val id = ++generation
         busy = true
         engine.visibility = View.GONE
+        durationButton.visibility = View.GONE
         selfTest.visibility = View.GONE
         bars.visibility = View.GONE
         export.visibility = View.GONE
@@ -322,7 +337,7 @@ class Main : Activity() {
         if (digital) {
             val frame = transfer ?: return refresh("Choose another photo or switch to Analog.")
             bar.max = frame.count
-            runJob(if (frame.robust) "Playing the four-tone warm-up…" else "Sending digital audio…") { id ->
+            runJob(if (frame.intro.isNotEmpty()) "Playing the four-tone warm-up…" else "Sending digital audio…") { id ->
                 val gaps = Audio.sendDigital(frame, { generation == id }) { n ->
                     post(id) {
                         bar.progress = n
@@ -358,19 +373,18 @@ class Main : Activity() {
                 if (pixels != null) decoded += pixels.size / size.width
                 pixels != null
             }, {})
-            val feed: (ShortArray) -> Unit = if (frame.robust) {
+            val feed: (ShortArray) -> Unit = if (frame.timing!=null) {
+                val reader = Fsk.Reader(assembler::accept);
+                { data: ShortArray -> reader.feed(data) }
+            } else if (frame.robust) {
                 val reader = Tones.Reader(Robust.Join(assembler::accept)::accept);
                 { data: ShortArray -> reader.feed(data) }
             } else {
                 val reader = Modem.Reader(assembler::accept);
                 { data: ShortArray -> reader.feed(data) }
             }
-            feed(frame.intro)
-            for (i in 0 until frame.count) {
-                if (generation != id) return@runJob
-                feed(frame.pcm(i))
-                feed(ShortArray(Digital.GAP))
-                post(id) { bar.progress = i + 1 }
+            frame.emit({ generation==id },feed) { n ->
+                post(id) { bar.progress = n }
             }
             post(id) {
                 val ok = decoded == picture?.height && assembler.packets == encoded?.packets?.size
@@ -435,6 +449,7 @@ class Main : Activity() {
                     if (frame == null) status.text = when {
                         peak == 0 -> "No microphone input. Check Android mic access."
                         reading.rise == null -> "Measuring background sound…"
+                        syncs.startsWith("4-FSK") -> "Digital · Receiving image header…"
                         else -> "Ready · Start the sender now."
                     }
                 }

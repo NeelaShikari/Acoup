@@ -213,7 +213,7 @@ class CalibrationActivity : Activity() {
     }
 
     private fun formatReport(result: Calibration.Report, summary: String) = buildString {
-        appendLine("Acoup 0.9  ·  ${mode.title} mic")
+        appendLine("Acoup 0.10  ·  ${mode.title} mic")
         appendLine("${result.test}  ·  $summary\n")
         appendLine("TONE     LEVEL       RISE")
         for (t in result.tones) {

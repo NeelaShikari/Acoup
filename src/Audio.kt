@@ -29,6 +29,7 @@ object Audio {
                 }
             }
             var robust = false
+            val fsk = Fsk.Reader(assembler::accept)
             val digital = Modem.Reader(assembler::accept)
             val join = Robust.Join(assembler::accept)
             val tones = Tones.Reader {
@@ -43,11 +44,14 @@ object Audio {
                 check(count > 0)
                 // Digital demodulation uses unfiltered PCM. The analog decoder uses the high-pass filter.
                 if (!analog) {
-                    if (!robust) digital.feed(chunk,count)
-                    if (robust || assembler.packets == 0) tones.feed(chunk,count)
+                    if (!robust && (fsk.timing!=null || assembler.packets==0)) fsk.feed(chunk,count)
+                    if (fsk.timing==null) {
+                        if (!robust) digital.feed(chunk,count)
+                        if (robust || assembler.packets==0) tones.feed(chunk,count)
+                    }
                 }
                 monitor.process(chunk, count)
-                if (!robust && assembler.packets == 0) decoder.feed(chunk, count)
+                if (fsk.timing==null && !robust && assembler.packets == 0) decoder.feed(chunk, count)
 
                 samples += count
                 if (samples >= Scan.RATE / 5) {
@@ -58,6 +62,7 @@ object Audio {
                         else -> "External mic"
                     }
                     val stats = when {
+                        fsk.timing!=null -> "4-FSK ${fsk.timing?.label} · Valid ${fsk.valid} · Failed ${fsk.failed}"
                         robust || tones.syncs > 0 && !analog && digital.syncs == 0 ->
                             "Valid ${tones.valid} · Failed ${tones.failed}" + if (tones.pending) " · Reading…" else " · Robust"
                         else -> "Analog ${decoder.syncCount} · Fast ${digital.syncs} · Valid ${assembler.packets}"
