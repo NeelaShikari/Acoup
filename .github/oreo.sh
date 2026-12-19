@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
 image="system-images;android-26;google_apis;x86"
-sdkmanager --install "emulator" "$image" >/dev/null
+sdkmanager --install "emulator" "$image"
 echo no | avdmanager create avd --force --name oreo --package "$image" >/dev/null
 emu="$ANDROID_HOME/emulator/emulator"
 launch=("$emu" -avd oreo -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -cores 2)
