@@ -4,6 +4,7 @@ Versions through v0.7.1 were recovered from release archives. Their Git dates re
 
 | Tag | Changes |
 | --- | --- |
+| v0.11 | Added a short sound confirming complete 4-FSK images. The sender skips the backup header only on a matching reply. Image compression and strip repair are unchanged. |
 | v0.10 | New default 2–5 kHz 4-FSK image mode with adjustable symbol duration, automatic timing detection, strip repair and playback estimates. Legacy modes remain available. |
 | v0.9 | Added a 60-second 4-FSK and 8-FSK speed test with two packet sizes and useful bytes per second. The receiver recognizes either test automatically. Image modes are unchanged. |
 | v0.8 | Two-phone sound calibration with eight tone levels and 75 packet tests. Existing image protocols are unchanged. |

@@ -94,7 +94,7 @@ class Main : Activity() {
         calibrate.setPadding(dp(14),0,dp(14),0)
         heading.addView(calibrate, LinearLayout.LayoutParams(-2, -1))
         add(heading, 50, 0)
-        add(label("SOUND   /   IMAGE      •      0.10", 12f).apply { setTextColor(mint) }, 24, 0)
+        add(label("SOUND   /   IMAGE      •      0.11", 12f).apply { setTextColor(mint) }, 24, 0)
         val tabs = LinearLayout(this)
         sendTab = button("Send") { sending = true; refresh() }
         receiveTab = button("Receive") { sending = false; refresh() }
@@ -153,6 +153,8 @@ class Main : Activity() {
             when {
                 busy -> stop()
                 sending && picture == null -> choose()
+                sending && selected==Engine.FSK && checkSelfPermission(RECORD_AUDIO)!=0 ->
+                    requestPermissions(arrayOf(RECORD_AUDIO),4)
                 sending -> transmit()
                 checkSelfPermission(RECORD_AUDIO) == 0 -> listen()
                 else -> requestPermissions(arrayOf(RECORD_AUDIO), 3)
@@ -218,7 +220,11 @@ class Main : Activity() {
         picture?.let {
             val size = Scan.Size(it.width, it.height)
             val name = if (detailed) "Detail" else "Standard"
-            val duration = if (digital) transfer?.seconds else size.seconds
+            val duration = when {
+                !digital -> size.seconds.toString()
+                selected==Engine.FSK -> transfer?.let { "${it.confirmedSeconds}–${it.seconds+2}" }
+                else -> transfer?.seconds?.toString()
+            }
             quality.text = "$name · ${it.width} × ${it.height} · ~${duration ?: "?"}s   ↻"
         }
         micMode.visibility = if (sending) View.GONE else View.VISIBLE
@@ -243,8 +249,9 @@ class Main : Activity() {
         secondary.background = shape(panel)
         secondary.text = if (sending) "Change image" else "Save PNG"
         status.text = message ?: when {
-            !sending -> "Digital and analog are detected automatically. Start listening first."
+            !sending -> "Start listening first. A short sound confirms a complete 4-FSK image."
             picture == null -> "Choose a photo. Tap the mode above to switch formats."
+            selected==Engine.FSK -> "Mic listens for a reply. Without confirmation, the backup takes longer."
             else -> "Use the phone speaker at moderate volume. Start the receiver first."
         }
         bar.progress = 0
@@ -297,7 +304,8 @@ class Main : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, names, results)
-        if (code == 3 && results.firstOrNull() == 0 && !sending) listen()
+        if (code==4 && sending && !busy) transmit()
+        else if (code == 3 && results.firstOrNull() == 0 && !sending) listen()
         else refresh("Allow microphone access to receive images.")
     }
 
@@ -337,15 +345,31 @@ class Main : Activity() {
         val bitmap = picture ?: return
         if (digital) {
             val frame = transfer ?: return refresh("Choose another photo or switch to Analog.")
-            bar.max = frame.count
+            val request = frame.timing!=null && checkSelfPermission(RECORD_AUDIO)==0
+            bar.max = if (request) frame.backupAt else frame.count
             runJob(if (frame.intro.isNotEmpty()) "Playing the four-tone warm-up…" else "Sending digital audio…") { id ->
-                val gaps = Audio.sendDigital(frame, { generation == id }) { n ->
+                val result = Audio.sendDigital(frame,request,{ generation==id },{
+                    post(id) { status.text = "Listening for confirmation…" }
+                }) { n ->
                     post(id) {
-                        bar.progress = n
-                        status.text = "Digital · Packet $n of ${frame.count}"
+                        if (request && n>frame.backupAt) {
+                            bar.max = frame.count-frame.backupAt
+                            bar.progress = n-frame.backupAt
+                            status.text = "Sending backup · ${bar.progress} of ${bar.max}"
+                        } else {
+                            bar.progress = n
+                            status.text = "Digital · Packet $n of ${bar.max}"
+                        }
                     }
                 }
-                post(id) { refresh("Playback finished · Android buffer underruns $gaps") }
+                post(id) {
+                    refresh(when (result.delivery) {
+                        Audio.Delivery.CONFIRMED -> "Image confirmed · Backup skipped"
+                        Audio.Delivery.BACKUP -> "No confirmation · Backup sent. Check the receiver."
+                        Audio.Delivery.ONE_WAY -> if (frame.timing!=null) "Sent with backup · Microphone permission off"
+                            else "Playback finished · Android buffer underruns ${result.gaps}"
+                    })
+                }
             }
             return
         }
@@ -421,19 +445,19 @@ class Main : Activity() {
                     preview.invalidate()
                     status.text = "Digital · $count of ${size.height} rows"
                     if (count == size.height) {
-                        generation++
-                        refresh("Digital · All $count rows received")
+                        status.text = "All $count rows received · Finishing…"
                     }
                 }
                 pixels != null
             }, {
                 post(id) {
+                    if (count==bar.max) return@post
                     generation++
                     refresh(if (count == 0) "No strips decoded. Retry or use Analog."
                         else "Digital · $count of ${bar.max} rows received · Partial image")
                 }
             })
-            Audio.listen(mode, { generation == id }, { reading, syncs, route ->
+            val replied = Audio.listen(mode, { generation == id }, { reading, syncs, route ->
                 val peak = reading.peak
                 post(id) {
                     val level = if (peak == 0) "silent" else {
@@ -480,6 +504,10 @@ class Main : Activity() {
                         refresh(if (count == height) "All rows received" else "$count of $height rows received • Partial image")
                     }
                 }
+            }
+            if (assembler.complete) post(id) {
+                val note = if (replied) " · Reply played" else ""
+                refresh("Digital · All $count rows received$note")
             }
         }
     }

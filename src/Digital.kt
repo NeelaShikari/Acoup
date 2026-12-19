@@ -27,6 +27,8 @@ object Digital {
             else -> emptyList()
         }
         val count = if (blocks.isEmpty()) packets.size else blocks.size
+        val backupAt = if (timing==null) count else count-Robust.split(packets.last(),Fsk.BLOCK).size
+        val imageId get() = packets.first().data.copyOfRange(4,META)
         val intro = if (robust || timing!=null) Tones.leadIn else ShortArray(0)
         private val gapSamples = if (timing!=null) 0 else GAP
         val samples = when {
@@ -35,10 +37,18 @@ object Digital {
             else -> frame.samples
         }
         val seconds = (samples + Modem.RATE - 1) / Modem.RATE
+        val confirmedSeconds = if (timing==null) seconds else
+            (samples-(count-backupAt)*timing.length+Modem.RATE-1)/Modem.RATE+1
+
         fun emit(active: () -> Boolean, play: (ShortArray) -> Unit, progress: (Int) -> Unit) {
-            play(intro)
+            emitRange(0,count,active,play,progress)
+        }
+
+        fun emitRange(from: Int, end: Int, active: () -> Boolean,
+                      play: (ShortArray) -> Unit, progress: (Int) -> Unit) {
+            if (from==0) play(intro)
             val gap = ShortArray(gapSamples)
-            for (i in 0 until count) {
+            for (i in from until end) {
                 if (!active()) break
                 play(pcm(i))
                 play(gap)
@@ -89,6 +99,10 @@ object Digital {
         private var prefix: ByteArray? = null
         private var parts = arrayOfNulls<ByteArray>(0)
         private var drawn = BooleanArray(0)
+        val complete get() = drawn.isNotEmpty() && drawn.all { it }
+        val imageId get() = tag.copyOfRange(4,META)
+        var backupReceived = false
+            private set
         var packets = 0
             private set
 
@@ -103,6 +117,7 @@ object Digital {
             val key = data.copyOf(META)
             if (!key.contentEquals(tag)) {
                 if (id == BACKUP) return
+                backupReceived = false
                 tag = key
                 prefix = null
                 parts = arrayOfNulls(count)
@@ -118,7 +133,10 @@ object Digital {
                 val bytes = parts[i] ?: continue
                 if (!drawn[i]) drawn[i] = strip(size, i*ROWS, header+bytes)
             }
-            if (id == BACKUP) finish()
+            if (id == BACKUP) {
+                backupReceived = true
+                finish()
+            }
         }
     }
 }
