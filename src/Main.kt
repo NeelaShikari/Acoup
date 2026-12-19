@@ -230,6 +230,7 @@ class Main : Activity() {
         sendTab.background = shape(if (sending) panel else dark)
         receiveTab.background = shape(if (sending) dark else panel)
         val bitmap = if (sending) picture else received
+        preview.visibility = if (sending && bitmap==null) View.GONE else View.VISIBLE
         preview.setImageBitmap(bitmap)
         action.background = shape(mint)
         action.setTextColor(dark)
