@@ -2,19 +2,22 @@
 
 Acoup sends small images between Android phones using audible sound. The receiver draws each strip as it arrives. No internet connection is needed for transfers.
 
-**[Download Acoup v0.8 APK](https://github.com/NeelaShikari/Acoup/releases/download/v0.8/Acoup-0.8.apk)** · Android 8.0+ · Kotlin · [Version history](CHANGELOG.md)
+**[Download Acoup v0.9 APK](https://github.com/NeelaShikari/Acoup/releases/download/v0.9/Acoup-0.9.apk)** · Android 8.0+ · Kotlin · [Version history](CHANGELOG.md)
 
 **Experimental.** Reception depends on the speaker, microphone, placement and background noise. Reliable range is still under investigation. Avoid sending sensitive images because anyone nearby can record the sound.
 
 ## Calibrate two phones
 
-Use v0.8 on both devices. Keep their spacing, orientation and speaker volume fixed throughout the run. Select a mic mode under Receive if needed. Open **Calibrate** on both phones. Tap **Start receiver** on the listening phone. Once it says Listening, tap **Play test on this phone** on the sending phone. The test uses moderate speaker volume set by the user. Keep earphones out of your ears.
+Use v0.9 on both phones. Select the microphone mode under Receive, then open **Calibrate** on both phones. Tap **Start receiver** on the listening phone. When it says Listening, play either test on the sender. Keep both phones still, use moderate speaker volume and keep earphones out of your ears.
 
-The 26-second test plays eight tones at equal digital amplitude from 1 through 8 kHz. Level is the measured tone amplitude in dBFS. Rise compares tone power against the same frequency during the quiet interval. The readings include effects of both devices and the room.
+- **Play speed test** takes about 60 seconds. It compares 4-FSK at 2–5 kHz with 8-FSK at 1–8 kHz. Each uses 1.25, 1.5, 1.75 and 2 ms per symbol with 24-byte and 96-byte payloads. The bands differ, so results reflect frequency response as well as tone count.
+- **Play quick test** keeps the 26-second v0.8 comparison of 4-FSK and differential QPSK with 24-byte payloads.
 
-Each row compares five known 24-byte packets using the same convolutional code. The four-tone tests use 1–4, 2–5 and 5–8 kHz, with 1 or 2 ms per symbol. Differential QPSK tests use carriers at 2, 4 and 6 kHz, with 0.5, 1 or 2 ms per symbol. Each packet has a timing chirp. OK means every decoded byte matched. Miss means the timing chirp was lost. A detected packet with incorrect bytes counts toward neither column.
+Both tests start with eight equal-amplitude tones from 1 to 8 kHz. Level shows the received tone in dBFS. Rise compares tone power with the same frequency during the quiet interval.
 
-Use **Copy results** to share the measurements. Audio stays in memory. Repeat in both directions before interpreting differences. These probes are shorter than image packets and use their own framing. They do not change image transmission settings or guarantee a transfer rate.
+Every setting sends five known packets with the same convolutional error correction. **OK** counts exact matches. **Miss** counts missing timing signals. Other failures had data errors. **B/s** divides the bytes in exact matches by the time for all five attempts, including chirps, gaps and coding overhead. It excludes the initial tone sweep. Speed highlights the fastest setting with five exact matches.
+
+Use **Copy results** and repeat with the same spacing, orientation and volume. Five packets cannot establish long-term reliability. These measurements use their own packet format and do not predict exact image transfer times or change image settings. Audio stays in memory.
 
 ## Comparing playback paths
 
@@ -49,7 +52,7 @@ The supplied APK was built using build.ps1 in the original workspace with the ad
 ## PC tests
 From the source folder with Kotlin and Java 17 installed, run the following commands.
 
-    kotlinc src/Scan.kt src/InputMonitor.kt src/Digital.kt src/Modem.kt src/Tones.kt src/Trellis.kt src/Robust.kt src/Wave.kt src/Calibration.kt test -include-runtime -d checks.jar
+    kotlinc src/Scan.kt src/InputMonitor.kt src/Digital.kt src/Modem.kt src/Tones.kt src/Trellis.kt src/Robust.kt src/Wave.kt src/Calibration.kt src/EightFsk.kt test -include-runtime -d checks.jar
     java -cp checks.jar acoup.CalibrationTestKt
     java -cp checks.jar acoup.ScanTestKt
     java -cp checks.jar acoup.DigitalTestKt sample.png fast.wav robust.wav

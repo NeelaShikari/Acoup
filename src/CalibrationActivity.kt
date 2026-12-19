@@ -13,6 +13,8 @@ import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
 import android.widget.*
+import acoup.Calibration.Test
+import java.util.Locale
 import java.util.concurrent.Executors
 
 class CalibrationActivity : Activity() {
@@ -25,7 +27,8 @@ class CalibrationActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var report: TextView
     private lateinit var listen: Button
-    private lateinit var play: Button
+    private lateinit var speed: Button
+    private lateinit var quick: Button
     private lateinit var copy: Button
     private lateinit var progress: ProgressBar
     private val mode by lazy {
@@ -66,8 +69,8 @@ class CalibrationActivity : Activity() {
             setOnClickListener { finish() }
         }
         label("Sound calibration",27f)
-        label("1–8 kHz   ·   75 packets   ·   ${Calibration.seconds} seconds",14f,mint)
-        label("Start the receiver first. On the other phone, play the test at moderate speaker volume. Keep both phones still and use the same spacing as your image tests.",15f)
+        label("Speed · 4-FSK vs 8-FSK   /   Quick · FSK vs DQPSK",14f,mint)
+        label("Start the receiver first. Play either test on the other phone at moderate volume. Keep both phones still.",15f)
         label("Mic · ${mode.title}   /   Audio stays in memory",13f,mint)
         listen = button("Start receiver",true) {
             when {
@@ -76,7 +79,8 @@ class CalibrationActivity : Activity() {
                 else -> requestPermissions(arrayOf(RECORD_AUDIO),1)
             }
         }
-        play = button("Play test on this phone") { send() }
+        speed = button("Play speed test · ${Calibration.seconds(Test.SPEED)} s") { send(Test.SPEED) }
+        quick = button("Play quick test · ${Calibration.seconds(Test.QUICK)} s") { send(Test.QUICK) }
         progress = ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             add(this)
@@ -109,7 +113,8 @@ class CalibrationActivity : Activity() {
     private fun finishTest(message: String) {
         running = false
         listen.text = "Start receiver"
-        play.visibility = View.VISIBLE
+        speed.visibility = View.VISIBLE
+        quick.visibility = View.VISIBLE
         status.text = message
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
@@ -120,7 +125,8 @@ class CalibrationActivity : Activity() {
         report.text = ""
         copy.visibility = View.GONE
         listen.text = "Stop"
-        play.visibility = View.GONE
+        speed.visibility = View.GONE
+        quick.visibility = View.GONE
         status.text = message
         progress.progress = 0
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -134,8 +140,8 @@ class CalibrationActivity : Activity() {
         }
     }
 
-    private fun send() = start("Playing the level sweep and packet tests…") { id ->
-        val data = Calibration.signal()
+    private fun send(test: Test) = start("Playing the level sweep and packet tests…") { id ->
+        val data = Calibration.signal(test)
         val gaps = Audio.playFixture(data, { id==generation }) { percent ->
             post(id) { progress.progress = percent }
         }
@@ -171,7 +177,8 @@ class CalibrationActivity : Activity() {
                     val pct = last
                     post(id) {
                         progress.progress = pct
-                        status.text = "Measuring · $pct%   Keep both phones still."
+                        val name = if (capture.test==Test.SPEED) "Speed" else "Quick"
+                        status.text = "$name test · $pct%   Keep both phones still."
                     }
                 }
             }
@@ -181,33 +188,56 @@ class CalibrationActivity : Activity() {
         val result = capture.report()
         post(id) {
             progress.progress = 100
-            report.text = formatReport(result)
+            val summary = summarize(result)
+            report.text = formatReport(result,summary)
             copy.visibility = View.VISIBLE
-            val best = result.scores.maxOf { it.passed }
-            val leaders = result.scores.filter { it.passed==best }
-            val summary = when {
-                result.clipped -> "Clipping detected. Lower playback volume and retry."
-                best==0 -> "No complete packets. Try a shorter distance."
-                leaders.size>1 -> "${leaders.size} settings tied at $best/5. See results below."
-                else -> leaders.first().profile.let { "Best this run · ${it.label} kHz · ${it.duration} ms · $best/5" }
-            }
             finishTest(summary)
         }
     }
 
-    private fun formatReport(result: Calibration.Report) = buildString {
-        appendLine("Acoup 0.8  ·  ${mode.title} mic")
-        if (result.clipped) appendLine("Clipping detected")
+    private fun rate(score: Calibration.Score) = String.format(Locale.US,"%.1f",score.bytesPerSecond)
+
+    private fun summarize(result: Calibration.Report): String {
+        if (result.clipped) return "Clipping detected. Lower playback volume and retry."
+        val best = result.scores.maxOf { it.passed }
+        if (best==0) return "No complete packets. Try a shorter distance."
+        val leaders = result.scores.filter { it.passed==best }
+        if (result.test==Test.SPEED) {
+            if (best<Calibration.TRIALS) return "No setting passed all five packets. Best this run · $best/5."
+            val top = leaders.maxBy { it.bytesPerSecond }
+            val p = top.profile
+            return "Fastest at 5/5 · ${rate(top)} B/s\n${p.label} kHz · ${p.duration} ms · ${p.bytes} B"
+        }
+        if (leaders.size>1) return "${leaders.size} settings tied at $best/5. See results below."
+        return leaders.first().profile.let { "Best this run · ${it.label} kHz · ${it.duration} ms · $best/5" }
+    }
+
+    private fun formatReport(result: Calibration.Report, summary: String) = buildString {
+        appendLine("Acoup 0.9  ·  ${mode.title} mic")
+        appendLine("${result.test}  ·  $summary\n")
         appendLine("TONE     LEVEL       RISE")
         for (t in result.tones) {
             appendLine("${t.khz} kHz  ${t.dbfs.toString().padStart(4)} dBFS  ${t.rise.toString().padStart(4)} dB")
         }
-        appendLine("\nPACKETS     ms   OK   Miss")
-        for (s in result.scores) {
-            appendLine("${s.profile.label.padEnd(11)} ${s.profile.duration.padStart(3)}  ${s.passed}/5    ${s.missed}")
+        if (result.test==Test.SPEED) {
+            for (group in result.scores.groupBy { it.profile.bytes to it.profile.label }.values) {
+                val p = group.first().profile
+                appendLine("\n${p.label} kHz · ${p.bytes} B")
+                appendLine("  ms   OK  Miss    B/s")
+                for (s in group) {
+                    appendLine("${s.profile.duration.padStart(4)}  ${s.passed}/5    ${s.missed}  ${rate(s).padStart(5)}")
+                }
+            }
+            appendLine("\nB/s counts exact payload bytes per second including packet timing and failed attempts.")
+        } else {
+            appendLine("\n24 B packets")
+            appendLine("MODE         ms   OK   Miss")
+            for (s in result.scores) {
+                appendLine("${s.profile.label.padEnd(11)} ${s.profile.duration.padStart(3)}  ${s.passed}/5    ${s.missed}")
+            }
         }
         appendLine("\nFrequencies in kHz. Rise compares each tone with background at the same frequency.")
-        appendLine("\nOK counts exact 24-byte packets. Miss counts missing timing signals. Other failures had data errors.")
+        appendLine("\nOK counts exact packets. Miss counts missing timing signals. Other failures had data errors.")
         append("Short tests only. Image settings stay unchanged.")
     }
 

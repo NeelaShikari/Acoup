@@ -4,6 +4,7 @@ Versions through v0.7.1 were recovered from release archives. Their Git dates re
 
 | Tag | Changes |
 | --- | --- |
+| v0.9 | Added a 60-second 4-FSK and 8-FSK speed test with two packet sizes and useful bytes per second. The receiver recognizes either test automatically. Image modes are unchanged. |
 | v0.8 | Two-phone sound calibration with eight tone levels and 75 packet tests. Existing image protocols are unchanged. |
 | v0.7.2 | Android 8.0 and 8.1 support with sampled photo decoding and EXIF orientation handling. One APK for API 26 and newer. |
 | v0.7.1 | Reference WAV playback, WAV export and Android buffer underrun count |

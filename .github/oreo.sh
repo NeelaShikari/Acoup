@@ -47,5 +47,6 @@ sleep 2
 adb shell uiautomator dump /sdcard/acoup.xml
 adb shell cat /sdcard/acoup.xml > "$RUNNER_TEMP/screen.xml"
 grep -q 'Start receiver' "$RUNNER_TEMP/screen.xml"
-grep -q 'Play test on this phone' "$RUNNER_TEMP/screen.xml"
+grep -q 'Play speed test' "$RUNNER_TEMP/screen.xml"
+grep -q 'Play quick test' "$RUNNER_TEMP/screen.xml"
 echo "Calibration screen opened."
