@@ -1,7 +1,8 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.acoup" android:versionCode="9" android:versionName="0.7.2">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.acoup" android:versionCode="10" android:versionName="0.8">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <application android:icon="@drawable/icon" android:label="Acoup" android:theme="@style/App" android:allowBackup="false">
+        <activity android:name="acoup.CalibrationActivity" android:exported="false" android:screenOrientation="portrait"/>
         <activity android:name="acoup.Main" android:exported="true" android:screenOrientation="portrait">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

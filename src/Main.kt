@@ -28,6 +28,7 @@ class Main : Activity() {
     private var transfer: Digital.Transfer? = null
     private var encoded: Digital.Frame? = null
     private lateinit var engine: Button
+    private lateinit var calibrate: Button
     private lateinit var bars: Button
     private lateinit var export: Button
     private lateinit var selfTest: Button
@@ -81,8 +82,17 @@ class Main : Activity() {
             textSize = 16f
             setOnClickListener { click() }
         }
-        add(label("Acoup", 34f), 50, 0)
-        add(label("SOUND   /   IMAGE      •      0.7.2", 12f).apply { setTextColor(mint) }, 24, 0)
+        val heading = LinearLayout(this)
+        heading.addView(label("Acoup", 34f), LinearLayout.LayoutParams(0, -1, 1f))
+        calibrate = button("Calibrate") {
+            startActivity(Intent(this, CalibrationActivity::class.java).putExtra("mic",mode.ordinal))
+        }
+        calibrate.background = shape(panel)
+        calibrate.setTextColor(mint)
+        calibrate.setPadding(dp(14),0,dp(14),0)
+        heading.addView(calibrate, LinearLayout.LayoutParams(-2, -1))
+        add(heading, 50, 0)
+        add(label("SOUND   /   IMAGE      •      0.8", 12f).apply { setTextColor(mint) }, 24, 0)
         val tabs = LinearLayout(this)
         sendTab = button("Send") { sending = true; refresh() }
         receiveTab = button("Receive") { sending = false; refresh() }
@@ -200,6 +210,7 @@ class Main : Activity() {
         micMode.visibility = if (sending) View.GONE else View.VISIBLE
         micMode.text = "Mic mode · ${mode.title}   ↻"
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        calibrate.isEnabled = true
         sendTab.isEnabled = true
         receiveTab.isEnabled = true
         sendTab.background = shape(if (sending) panel else dark)
@@ -289,6 +300,7 @@ class Main : Activity() {
         quality.visibility = View.GONE
         micMode.visibility = View.GONE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        calibrate.isEnabled = false
         sendTab.isEnabled = false
         receiveTab.isEnabled = false
         secondary.visibility = View.GONE

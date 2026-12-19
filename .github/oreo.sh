@@ -34,3 +34,18 @@ adb shell uiautomator dump /sdcard/acoup.xml
 adb shell cat /sdcard/acoup.xml > "$RUNNER_TEMP/screen.xml"
 grep -q 'Choose image' "$RUNNER_TEMP/screen.xml" || { adb logcat -d -b crash; exit 1; }
 echo "Acoup opened on Android 8.0."
+# Locate by label so this works with different screen densities.
+read -r x y < <(python3 - "$RUNNER_TEMP/screen.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+button = ET.parse(sys.argv[1]).find(".//node[@text='Calibrate']")
+x0, y0, x1, y1 = map(int, re.findall(r"\d+", button.attrib["bounds"]))
+print((x0+x1)//2, (y0+y1)//2)
+PY
+)
+adb shell input tap "$x" "$y"
+sleep 2
+adb shell uiautomator dump /sdcard/acoup.xml
+adb shell cat /sdcard/acoup.xml > "$RUNNER_TEMP/screen.xml"
+grep -q 'Start receiver' "$RUNNER_TEMP/screen.xml"
+grep -q 'Play test on this phone' "$RUNNER_TEMP/screen.xml"
+echo "Calibration screen opened."

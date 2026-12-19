@@ -76,7 +76,18 @@ object Audio {
         playback(active) { play -> frame.emit(active,play,progress) }
 
     fun playFixture(pcm: ShortArray, active: () -> Boolean) =
-        playback(active, padded = false) { play -> play(pcm) }
+        playFixture(pcm,active) {}
+
+    fun playFixture(pcm: ShortArray, active: () -> Boolean, progress: (Int) -> Unit) =
+        playback(active, padded = false) { play ->
+            val chunk = Scan.RATE/5
+            for (i in pcm.indices step chunk) {
+                if (!active()) break
+                val end = minOf(i+chunk,pcm.size)
+                play(pcm.copyOfRange(i,end))
+                progress(end*100/pcm.size)
+            }
+        }
 
     fun send(size: Scan.Size, pixels: IntArray, active: () -> Boolean, progress: (Int) -> Unit) {
         playback(active) { play ->

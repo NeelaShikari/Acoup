@@ -14,8 +14,8 @@ android {
         applicationId = "app.acoup"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.7.2"
+        versionCode = 10
+        versionName = "0.8"
     }
     sourceSets["main"].apply {
         manifest.srcFile("AndroidManifest.xml")
