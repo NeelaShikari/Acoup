@@ -6,6 +6,10 @@ plugins {
 android {
     namespace = "app.acoup"
     compileSdk = 35
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
     defaultConfig {
         applicationId = "app.acoup"
         minSdk = 29
@@ -20,10 +24,3 @@ android {
         assets.setSrcDirs(listOf("assets"))
     }
 }
-
-
-
-
-
-
-
