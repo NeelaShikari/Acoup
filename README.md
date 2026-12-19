@@ -2,13 +2,13 @@
 
 Acoup sends small images between Android phones using audible sound. The receiver draws each strip as it arrives. No internet connection is needed for transfers.
 
-**[Download Acoup v0.11 APK](https://github.com/NeelaShikari/Acoup/releases/download/v0.11/Acoup-0.11.apk)** · Android 8.0+ · Kotlin · [Version history](CHANGELOG.md)
+**[Download Acoup v0.12 APK](https://github.com/NeelaShikari/Acoup/releases/download/v0.12/Acoup-0.12.apk)** · Android 8.0+ · Kotlin · [Version history](CHANGELOG.md)
 
 **Experimental.** Reception depends on the speaker, microphone, placement and background noise. Reliable range is still under investigation. Avoid sending sensitive images because anyone nearby can record the sound.
 
 ## Calibrate two phones
 
-Use v0.11 on both phones. Select the microphone mode under Receive, then open **Calibrate** on both phones. Tap **Start receiver** on the listening phone. When it says Listening, play either test on the sender. Keep both phones still, use moderate speaker volume and keep earphones out of your ears.
+Use v0.12 on both phones. Select the microphone under Receive → Settings, then open **Calibrate** on both phones. Tap **Start receiver** on the listening phone. When it says Listening, play either test on the sender. Keep both phones still, use moderate speaker volume and keep earphones out of your ears.
 
 - **Play speed test** takes about 60 seconds. It compares 4-FSK at 2–5 kHz with 8-FSK at 1–8 kHz. Each uses 1.25, 1.5, 1.75 and 2 ms per symbol with 24-byte and 96-byte payloads. The bands differ, so results reflect frequency response as well as tone count.
 - **Play quick test** keeps the 26-second v0.8 comparison of 4-FSK and differential QPSK with 24-byte payloads.
@@ -21,23 +21,23 @@ Use **Copy results** and repeat with the same spacing, orientation and volume. F
 
 ## Comparing playback paths
 
-For a controlled comparison, use Send test bars in the emulator and compare with playing the original 0.7 test WAV on the PC. The fixture contains the same PCM. Following digital playback the sender reports Android AudioTrack underruns. A zero count cannot rule out Windows or emulator processing.
+For a controlled comparison, use Test tools → Send test bars in the emulator and compare with playing the original 0.7 test WAV on the PC. The fixture contains the same PCM. Following digital playback the sender reports Android AudioTrack underruns. A zero count cannot rule out Windows or emulator processing.
 
-Save WAV for PC comparison stores the selected digital transmission in app storage, replacing the previous signal.wav. Copy-Acoup-WAV.cmd retrieves it from the running Acoup emulator to the launcher folder. It contains your encoded image. Use v0.11 on both devices for the new 4-FSK mode.
+Save WAV for PC comparison stores the selected digital transmission in app storage, replacing the previous signal.wav. Copy-Acoup-WAV.cmd retrieves it from the running Acoup emulator to the launcher folder. It contains your encoded image. Use v0.12 on both devices for the new 4-FSK mode.
 
 Install the same APK on both Android 8.0+ phones. Begin in a quiet room at close range with moderate volume. Keep both apps visible. Sound carries the image without encryption. Nothing is uploaded.
 
 ## Mode selection
 
-Tap the mode button on Send to cycle through Digital 4-FSK, Digital Robust, Digital Fast and Analog. Start a fresh listening session for each transmission.
+Open **Send → Settings → Mode** to choose from Digital 4-FSK, Digital Robust, Digital Fast and Analog. Start a fresh listening session for each transmission.
 
-**Digital 4-FSK** is the default. Tap **Symbol duration** to cycle through 1.25, 1.5 (default), 1.75 and 2 ms. Longer symbols increase playback time. The size control estimates a range from confirmed delivery to full backup playback. Both include the warm-up and repair blocks. Detailed photos can exceed a minute.
+**Digital 4-FSK** is the default. Under **Settings**, tap **Symbol duration** to choose from 1.25, 1.5 (default), 1.75 and 2 ms. Longer symbols increase playback time. The preview shows a range from confirmed delivery to full backup playback. Both include the warm-up and repair blocks. Detailed photos can exceed a minute.
 
 The new mode uses the 2–5 kHz signal from the speed test. Each 96-byte packet carries 84 data bytes, eight bytes of strip information and a four-byte checksum. The receiver tries the four durations until a checksum passes, then keeps that timing for this session. One extra block per strip or header can repair one missing block. The receiver displays the detected duration and counts of valid and failed blocks. Missing chirps are excluded from these counts.
 
 ### Two-way confirmation
 
-Install v0.11 on both phones and use the built-in speakers at moderate media volume. Allow microphone access on the sender for the reply. If permission is denied the sender plays the full one-way transmission. Start listening on the receiver before sending.
+Install v0.12 on both phones and use the built-in speakers at moderate media volume. Allow microphone access on the sender for the reply. If permission is denied the sender plays the full one-way transmission. Start listening on the receiver before sending.
 
 After the last strip and its repair block, the sender asks for confirmation and listens for 1.3 seconds. Only a receiver with all strips decoded and a matching image identifier answers. Its single 142 ms sound carries a reply code and the image CRC. The receiver reports **Reply played**. The sender shows **Image confirmed · Backup skipped** if it hears the matching reply. This checks delivery without authenticating a particular device.
 
@@ -49,14 +49,14 @@ If the reply is missing or damaged, the sender plays the backup header. A missed
 
 ## Try Digital
 1. On the receiver select Receive, Standard mic, Start listening.
-2. On the sender choose a photo. Tap the size control to change Standard (up to 128 pixels) or Detail (up to 192). The estimate includes a backup header and pauses. Tap Test digital audio silently for an optional local JPEG and PCM round trip.
+2. On the sender choose a photo. Open Settings → Image size to change Standard (up to 128 pixels) or Detail (up to 192). The estimate includes a backup header and pauses. Open Test tools → Test digital audio silently for an optional local JPEG and PCM round trip.
 3. Tap Send with sound. The receiver recognizes the format and displays strips as they arrive. Use Save PNG when complete. If playback ends with the receiver still waiting, tap Stop to save a partial image.
 4. If Digital stays at zero, move closer or try Analog. Digital counts recognized packet headers and Valid counts accepted packets. Start a fresh listening session before changing formats.
 
 All digital modes use JPEG quality 85 and 16-row strips. Fast uses 48 kHz differential QPSK. A convolutional code corrects some bit errors. CRC-32 rejects corrupted packets. A second copy of the shared JPEG bytes at the end lets the decoder recover if it missed the first header. Missing strips remain blank. There is no automatic retransmission. Android JPEG output varies by device. The earlier desktop lab uses a different packet format.
 
 ## Analog fallback
-Tap Digital on the sender to switch to the v0.4 two-pass format. The first pass duplicates even rows. The second replaces them with odd rows. A received row can still contain color noise. The v0.5 receiver also understands v0.3 analog scans.
+Choose Analog in Send → Settings → Mode to switch to the v0.4 two-pass format. The first pass duplicates even rows. The second replaces them with odd rows. A received row can still contain color noise. The v0.5 receiver also understands v0.3 analog scans.
 
 ## Build
 

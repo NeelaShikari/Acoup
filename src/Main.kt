@@ -29,6 +29,11 @@ class Main : Activity() {
     private val digital get() = selected != Engine.ANALOG
     private var transfer: Digital.Transfer? = null
     private var encoded: Digital.Frame? = null
+    private lateinit var settings: Button
+    private lateinit var tools: Button
+    private lateinit var estimate: TextView
+    private var expanded = false
+    private var showTools = false
     private lateinit var engine: Button
     private lateinit var calibrate: Button
     private lateinit var bars: Button
@@ -57,6 +62,16 @@ class Main : Activity() {
         cornerRadius = dp(14).toFloat()
     }
 
+    private fun options(title: String, names: List<String>, current: Int, pick: (Int) -> Unit) {
+        android.app.AlertDialog.Builder(this,android.app.AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+            .setTitle(title)
+            .setSingleChoiceItems(names.toTypedArray(),current) { dialog,index ->
+                dialog.dismiss()
+                if (index!=current) pick(index)
+            }
+            .setNegativeButton("Cancel",null).show()
+    }
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         val root = ScrollView(this)
@@ -81,6 +96,7 @@ class Main : Activity() {
         fun button(title: String, click: () -> Unit) = Button(this).apply {
             text = title
             setAllCaps(false)
+            setTextColor(Color.WHITE)
             textSize = 16f
             setOnClickListener { click() }
         }
@@ -94,10 +110,10 @@ class Main : Activity() {
         calibrate.setPadding(dp(14),0,dp(14),0)
         heading.addView(calibrate, LinearLayout.LayoutParams(-2, -1))
         add(heading, 50, 0)
-        add(label("SOUND   /   IMAGE      •      0.11", 12f).apply { setTextColor(mint) }, 24, 0)
+        add(label("Images over sound   ·   v0.12", 12f).apply { setTextColor(mint) }, 24, 0)
         val tabs = LinearLayout(this)
-        sendTab = button("Send") { sending = true; refresh() }
-        receiveTab = button("Receive") { sending = false; refresh() }
+        sendTab = button("Send") { sending = true; expanded = false; showTools = false; refresh() }
+        receiveTab = button("Receive") { sending = false; expanded = false; showTools = false; refresh() }
         for (tab in listOf(sendTab, receiveTab)) {
             tabs.addView(tab, LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = dp(3) })
         }
@@ -117,38 +133,10 @@ class Main : Activity() {
         val raw = manager.getProperty(android.media.AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
         val modes = Audio.Mode.values().filter { raw || it != Audio.Mode.RAW }
 
-        micMode = button("") {
-            mode = modes[(modes.indexOf(mode) + 1) % modes.size]
-            refresh()
-        }
-        micMode.background = shape(panel)
-        add(micMode, 48)
-        engine = button("") {
-            selected = when (selected) {
-                Engine.FSK -> Engine.ROBUST
-                Engine.ROBUST -> Engine.FAST
-                Engine.FAST -> Engine.ANALOG
-                Engine.ANALOG -> Engine.FSK
-            }
-            refresh()
-        }
-        engine.background = shape(panel)
-        add(engine,48)
-        durationButton = button("") {
-            val choices = Fsk.Timing.values()
-            timing = choices[(timing.ordinal+1)%choices.size]
-            refresh()
-        }
-        durationButton.background = shape(panel)
-        add(durationButton,48)
-        quality = button("") {
-            detailed = !detailed
-            source?.let { prepare(it) }
-        }
-        quality.background = shape(panel)
-        add(quality, 48)
-        status = label("", 15f)
-        add(status, 66, 4)
+        estimate = label("",15f).apply { gravity = Gravity.CENTER; setTextColor(mint) }
+        add(estimate,32,6)
+        status = label("",15f).apply { gravity = Gravity.CENTER }
+        add(status,68,4)
         action = button("") {
             when {
                 busy -> stop()
@@ -171,6 +159,53 @@ class Main : Activity() {
         }
         add(action, 54)
         add(secondary, 48)
+        settings = button("") {
+            expanded = !expanded
+            showTools = false
+            refresh()
+        }
+        settings.background = shape(panel)
+        settings.textSize = 15f
+        add(settings,60,20)
+        micMode = button("") {
+            options("Microphone",modes.map { it.title },modes.indexOf(mode)) {
+                mode = modes[it]
+                refresh()
+            }
+        }
+        engine = button("") {
+            val choices = Engine.values()
+            options("Transfer mode",choices.map { it.title },selected.ordinal) {
+                selected = choices[it]
+                refresh()
+            }
+        }
+        durationButton = button("") {
+            val choices = Fsk.Timing.values()
+            options("Symbol duration",listOf("1.25 ms · Fastest","1.5 ms · Default","1.75 ms","2 ms · Slowest"),timing.ordinal) {
+                timing = choices[it]
+                refresh()
+            }
+        }
+        quality = button("") {
+            options("Image size",listOf("Standard · Up to 128 px","Detail · Up to 192 px"),if (detailed) 1 else 0) {
+                detailed = it==1
+                source?.let { original -> prepare(original) } ?: refresh()
+            }
+        }
+        for (control in listOf(micMode,engine,durationButton,quality)) {
+            control.background = shape(panel)
+            control.setTextColor(mint)
+            add(control,48,6)
+        }
+        tools = button("") {
+            showTools = !showTools
+            expanded = false
+            refresh()
+        }
+        tools.background = shape(dark)
+        tools.setTextColor(Color.LTGRAY)
+        add(tools,48)
         selfTest = button("Test digital audio silently") { testDigital() }
         selfTest.background = shape(panel)
         add(selfTest,48)
@@ -206,17 +241,26 @@ class Main : Activity() {
     private fun refresh(message: String? = null) {
         busy = false
         signal.visibility = View.GONE
-        engine.visibility = if (sending) View.VISIBLE else View.GONE
-        engine.text = "${selected.title}   ↻"
-        durationButton.visibility = if (sending && selected==Engine.FSK) View.VISIBLE else View.GONE
-        durationButton.text = "Symbol duration · ${timing.label}   ↻"
+        bar.visibility = View.GONE
+        settings.visibility = View.VISIBLE
+        val speed = if (selected==Engine.FSK) " · ${timing.label}" else ""
+        val summary = if (sending) "${selected.title}$speed" else "Microphone · ${mode.title}"
+        settings.text = (if (expanded) "Hide settings  ▴" else "Settings  ▾") + "\n" + summary
+        tools.visibility = if (sending) View.VISIBLE else View.GONE
+        tools.text = if (showTools) "Hide test tools  ▴" else "Test tools  ▾"
+        engine.visibility = if (expanded && sending) View.VISIBLE else View.GONE
+        engine.text = "Mode · ${selected.title}   ›"
+        durationButton.visibility = if (expanded && sending && selected==Engine.FSK) View.VISIBLE else View.GONE
+        durationButton.text = "Symbol duration · ${timing.label}   ›"
         transfer = encoded?.let {
             Digital.Transfer(it, selected==Engine.ROBUST, timing.takeIf { selected==Engine.FSK })
         }
-        selfTest.visibility = if (sending && digital && encoded != null) View.VISIBLE else View.GONE
-        bars.visibility = if (sending) View.VISIBLE else View.GONE
+        selfTest.visibility = if (showTools && sending && digital && encoded != null) View.VISIBLE else View.GONE
+        bars.visibility = if (showTools && sending) View.VISIBLE else View.GONE
         export.visibility = selfTest.visibility
-        quality.visibility = if (sending && picture != null) View.VISIBLE else View.GONE
+        quality.visibility = if (expanded && sending) View.VISIBLE else View.GONE
+        quality.text = if (detailed) "Image size · Detail   ›" else "Image size · Standard   ›"
+        estimate.visibility = if (sending && picture!=null) View.VISIBLE else View.GONE
         picture?.let {
             val size = Scan.Size(it.width, it.height)
             val name = if (detailed) "Detail" else "Standard"
@@ -225,18 +269,20 @@ class Main : Activity() {
                 selected==Engine.FSK -> transfer?.let { "${it.confirmedSeconds}–${it.seconds+2}" }
                 else -> transfer?.seconds?.toString()
             }
-            quality.text = "$name · ${it.width} × ${it.height} · ~${duration ?: "?"}s   ↻"
+            estimate.text = "$name · ${it.width} × ${it.height} · ~${duration ?: "?"} s"
         }
-        micMode.visibility = if (sending) View.GONE else View.VISIBLE
-        micMode.text = "Mic mode · ${mode.title}   ↻"
+        micMode.visibility = if (expanded && !sending) View.VISIBLE else View.GONE
+        micMode.text = "Mic mode · ${mode.title}   ›"
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         calibrate.isEnabled = true
         sendTab.isEnabled = true
         receiveTab.isEnabled = true
+        sendTab.setTextColor(if (sending) mint else Color.LTGRAY)
+        receiveTab.setTextColor(if (sending) Color.LTGRAY else mint)
         sendTab.background = shape(if (sending) panel else dark)
         receiveTab.background = shape(if (sending) dark else panel)
         val bitmap = if (sending) picture else received
-        preview.visibility = if (sending && bitmap==null) View.GONE else View.VISIBLE
+        preview.visibility = if (bitmap==null) View.GONE else View.VISIBLE
         preview.setImageBitmap(bitmap)
         action.background = shape(mint)
         action.setTextColor(dark)
@@ -250,8 +296,8 @@ class Main : Activity() {
         secondary.text = if (sending) "Change image" else "Save PNG"
         status.text = message ?: when {
             !sending -> "Start listening first. A short sound confirms a complete 4-FSK image."
-            picture == null -> "Choose a photo. Tap the mode above to switch formats."
-            selected==Engine.FSK -> "Mic listens for a reply. Without confirmation, the backup takes longer."
+            picture == null -> "Choose a photo to preview it and see how long sending will take."
+            selected==Engine.FSK -> "Start listening on the other phone first. A reply shortens the transfer."
             else -> "Use the phone speaker at moderate volume. Start the receiver first."
         }
         bar.progress = 0
@@ -316,6 +362,11 @@ class Main : Activity() {
     private fun runJob(message: String, task: (Int) -> Unit) {
         val id = ++generation
         busy = true
+        bar.visibility = View.VISIBLE
+        if (!sending) preview.visibility = View.VISIBLE
+        settings.visibility = View.GONE
+        tools.visibility = View.GONE
+        estimate.visibility = View.GONE
         engine.visibility = View.GONE
         durationButton.visibility = View.GONE
         selfTest.visibility = View.GONE

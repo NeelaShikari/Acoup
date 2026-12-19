@@ -34,34 +34,28 @@ adb shell uiautomator dump /sdcard/acoup.xml
 adb shell cat /sdcard/acoup.xml > "$RUNNER_TEMP/screen.xml"
 trap 'grep -o "text=\"[^\"]*\"" "$RUNNER_TEMP/screen.xml" || true' ERR
 grep -q 'Choose image' "$RUNNER_TEMP/screen.xml" || { adb logcat -d -b crash; cat "$RUNNER_TEMP/screen.xml"; exit 1; }
-grep -q 'Digital .*4-FSK' "$RUNNER_TEMP/screen.xml"
-grep -q 'Symbol duration .*1.5 ms' "$RUNNER_TEMP/screen.xml"
-echo "Acoup opened on Android 8.0."
-read -r sx sy < <(python3 - "$RUNNER_TEMP/screen.xml" <<'PY'
+tap() {
+  local x y
+  read -r x y < <(python3 - "$RUNNER_TEMP/screen.xml" "$1" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
-button = next(n for n in ET.parse(sys.argv[1]).iter('node') if n.get('text','').startswith('Symbol duration'))
+button = next(n for n in ET.parse(sys.argv[1]).iter("node") if n.get("text","").startswith(sys.argv[2]))
 x0, y0, x1, y1 = map(int, re.findall(r"\d+", button.attrib["bounds"]))
 print((x0+x1)//2, (y0+y1)//2)
 PY
-)
-for duration in 1.75 2 1.25 1.5; do
-  adb shell input tap "$sx" "$sy"
+  )
+  adb shell input tap "$x" "$y"
+  sleep 1
   adb shell uiautomator dump /sdcard/acoup.xml
   adb shell cat /sdcard/acoup.xml > "$RUNNER_TEMP/screen.xml"
-  grep -q "Symbol duration .*$duration ms" "$RUNNER_TEMP/screen.xml"
-done
-# Locate by label so this works with different screen densities.
-read -r x y < <(python3 - "$RUNNER_TEMP/screen.xml" <<'PY'
-import re, sys, xml.etree.ElementTree as ET
-button = ET.parse(sys.argv[1]).find(".//node[@text='Calibrate']")
-x0, y0, x1, y1 = map(int, re.findall(r"\d+", button.attrib["bounds"]))
-print((x0+x1)//2, (y0+y1)//2)
-PY
-)
-adb shell input tap "$x" "$y"
-sleep 2
-adb shell uiautomator dump /sdcard/acoup.xml
-adb shell cat /sdcard/acoup.xml > "$RUNNER_TEMP/screen.xml"
+}
+tap Settings
+grep -q 'Symbol duration .*1.5 ms' "$RUNNER_TEMP/screen.xml"
+tap 'Symbol duration'
+tap '1.75 ms'
+grep -q 'Symbol duration .*1.75 ms' "$RUNNER_TEMP/screen.xml"
+tap Receive
+grep -q 'Start listening' "$RUNNER_TEMP/screen.xml"
+tap Calibrate
 grep -q 'Start receiver' "$RUNNER_TEMP/screen.xml"
 grep -q 'Play speed test' "$RUNNER_TEMP/screen.xml"
 grep -q 'Play quick test' "$RUNNER_TEMP/screen.xml"
