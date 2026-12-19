@@ -7,7 +7,7 @@ echo no | avdmanager create avd --force --name oreo --package "$image" >/dev/nul
 emu="$ANDROID_HOME/emulator/emulator"
 launch=("$emu" -avd oreo -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -cores 2)
 if [[ ! -w /dev/kvm ]]; then
-  launch=(sudo -u "$(id -un)" -g "$(stat -c %G /dev/kvm)" env "HOME=$HOME" "ANDROID_HOME=$ANDROID_HOME" "${launch[@]}")
+  sudo setfacl -m "u:$(id -un):rw" /dev/kvm
 fi
 adb start-server
 "${launch[@]}" > "$RUNNER_TEMP/oreo.log" 2>&1 &
