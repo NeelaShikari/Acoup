@@ -1,9 +1,10 @@
 # Version history
 
-These entries refer to source snapshots recovered from the original Acoup archives. Git commit dates record when the archives were imported.
+Versions through v0.7.1 were recovered from release archives. Their Git dates reflect the import.
 
 | Tag | Changes |
 | --- | --- |
+| v0.7.2 | Android 8.0 and 8.1 support with sampled photo decoding and EXIF orientation handling. One APK for API 26 and newer. |
 | v0.7.1 | Reference WAV playback, WAV export and Android buffer underrun count |
 | v0.7 | Four-tone warm-up, bass filtering and separate packet counters |
 | v0.6 | Robust digital mode with four tones and a repair block |

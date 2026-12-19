@@ -26,6 +26,10 @@ jobs:
           gradle-version: "8.10.2"
       - name: Compile Android app
         run: gradle --no-daemon assembleDebug
+      - name: Launch the app on Android 8.0
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        timeout-minutes: 8
+        run: bash .github/oreo.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Acoup-debug

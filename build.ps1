@@ -16,7 +16,7 @@ Invoke-Checked "$kotlin/bin/kotlinc.bat" src -cp $android -d "$work/app.jar"
 Invoke-Checked "$tools/aapt2.exe" compile --dir res -o "$work/res.zip"
 Invoke-Checked "$tools/aapt2.exe" link -I $android --manifest AndroidManifest.xml -A assets -o "$work/app.apk" "$work/res.zip"
 Set-Location $work
-Invoke-Checked java -cp "$deps/r8.jar" com.android.tools.r8.D8 --min-api 29 --lib $android app.jar $lib
+Invoke-Checked java -cp "$deps/r8.jar" com.android.tools.r8.D8 --min-api 26 --lib $android app.jar $lib
 Invoke-Checked jar uf app.apk classes.dex
 Invoke-Checked "$tools/zipalign.exe" -f 4 app.apk aligned.apk
 if (!(Test-Path "$deps/debug.jks")) {
@@ -25,4 +25,3 @@ if (!(Test-Path "$deps/debug.jks")) {
 $out = "$PSScriptRoot/../Acoup.apk"
 Invoke-Checked java -jar "$tools/lib/apksigner.jar" sign --ks "$deps/debug.jks" --ks-pass pass:android --out $out aligned.apk
 Invoke-Checked java -jar "$tools/lib/apksigner.jar" verify --verbose $out
-

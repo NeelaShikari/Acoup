@@ -2,7 +2,7 @@
 
 Acoup sends small images between Android phones using audible sound. The receiver draws each strip as it arrives. No internet connection is needed for transfers.
 
-**Current version** 0.7.1 · Android 10+ · Kotlin · [Version history](CHANGELOG.md)
+**[Download Acoup v0.7.2 APK](https://github.com/NeelaShikari/Acoup/releases/download/v0.7.2/Acoup-0.7.2.apk)** · Android 8.0+ · Kotlin · [Version history](CHANGELOG.md)
 
 **Experimental.** Reception depends on the speaker, microphone, placement and background noise. Reliable range is still under investigation. Avoid sending sensitive images because anyone nearby can record the sound.
 
@@ -12,7 +12,7 @@ For a controlled comparison, use Send test bars in the emulator and compare with
 
 Save WAV for PC comparison stores the selected digital transmission in app storage, replacing the previous signal.wav. Copy-Acoup-WAV.cmd retrieves it from the running Acoup emulator to the launcher folder. It contains your encoded image. The Android receiver needs no update from 0.7.
 
-Install the same APK on both Android 10+ phones. Begin in a quiet room at close range with moderate volume. Keep both apps visible. Sound carries the image without encryption. Nothing is uploaded.
+Install the same APK on both Android 8.0+ phones. Begin in a quiet room at close range with moderate volume. Keep both apps visible. Sound carries the image without encryption. Nothing is uploaded.
 
 ## Mode selection
 
@@ -33,7 +33,7 @@ Tap Digital on the sender to switch to the v0.4 two-pass format. The first pass 
 
 ## Build
 
-The supplied APK was built using build.ps1 in the original workspace with the adjacent work directory. For a separate checkout use Gradle 8.10.2, Java 17 and Android SDK 35 with gradle assembleDebug at the project root. This alternate Gradle path has not been tested. The debug signing key stays outside the source archive.
+The supplied APK was built using build.ps1 in the original workspace with the adjacent work directory. For a separate checkout use Gradle 8.10.2, Java 17 and Android SDK 35 with gradle assembleDebug at the project root. GitHub Actions builds a debug APK with Gradle. Use the release APK for updates to existing installations. The debug signing key stays outside the source archive.
 
 
 ## PC tests

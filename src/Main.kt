@@ -5,7 +5,6 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.Bundle
 import android.view.*
 import android.widget.*
@@ -78,12 +77,12 @@ class Main : Activity() {
         }
         fun button(title: String, click: () -> Unit) = Button(this).apply {
             text = title
-            isAllCaps = false
+            setAllCaps(false)
             textSize = 16f
             setOnClickListener { click() }
         }
         add(label("Acoup", 34f), 50, 0)
-        add(label("SOUND   /   IMAGE      •      0.7.1", 12f).apply { setTextColor(mint) }, 24, 0)
+        add(label("SOUND   /   IMAGE      •      0.7.2", 12f).apply { setTextColor(mint) }, 24, 0)
         val tabs = LinearLayout(this)
         sendTab = button("Send") { sending = true; refresh() }
         receiveTab = button("Receive") { sending = false; refresh() }
@@ -232,13 +231,6 @@ class Main : Activity() {
         }, 1)
     }
 
-    private fun load(uri: Uri): Bitmap {
-        return ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { decoder, info, _ ->
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            decoder.setTargetSampleSize(maxOf(1, maxOf(info.size.width, info.size.height) / 384))
-        }
-    }
-
     private fun prepare(original: Bitmap) {
         runJob("Preparing image…") { id -> prepareImage(original,id) }
     }
@@ -265,7 +257,7 @@ class Main : Activity() {
         val uri = data?.data ?: return
         if (result != RESULT_OK) return
         if (request == 1) runJob("Opening image…") { id ->
-            prepareImage(load(uri),id)
+            prepareImage(PhotoLoader.load(contentResolver, uri), id)
         } else if (request == 2) {
             val bitmap = pendingSave ?: return
             runJob("Saving…") { id ->
