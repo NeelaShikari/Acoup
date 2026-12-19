@@ -1,9 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+export ANDROID_USER_HOME="$HOME/.android"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 image="system-images;android-26;google_apis;x86"
 sdkmanager --install "emulator" "$image"
-echo no | avdmanager create avd --force --name oreo --package "$image" >/dev/null
+avdmanager create avd --force --name oreo --package "$image" --device pixel --path "$ANDROID_AVD_HOME/oreo.avd" <<< no
+if [[ ! -s "$ANDROID_AVD_HOME/oreo.ini" ]]; then
+  printf 'avd.ini.encoding=UTF-8\npath=%s/oreo.avd\ntarget=android-26\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/oreo.ini"
+fi
+test -s "$ANDROID_AVD_HOME/oreo.avd/config.ini"
 emu="$ANDROID_HOME/emulator/emulator"
 launch=("$emu" -avd oreo -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -cores 2)
 if [[ ! -w /dev/kvm ]]; then
@@ -18,6 +26,7 @@ for i in {1..120}; do
   sleep 2
 done
 [[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" == 26 ]]
+adb shell input keyevent 82
 adb install -r build/outputs/apk/debug/*.apk
 adb shell am start -W -n app.acoup/acoup.Main
 sleep 3
