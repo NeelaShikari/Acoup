@@ -11,6 +11,7 @@ import android.view.*
 import android.widget.*
 import java.util.concurrent.Executors
 import acoup.digital.Modem
+import acoup.digital.Tones
 
 
 class Main : Activity() {
@@ -20,7 +21,12 @@ class Main : Activity() {
     private var sending = true
     private var source: Bitmap? = null
     private var detailed = false
-    private var digital = true
+    private enum class Engine(val title: String) {
+        ROBUST("Digital · Robust"), FAST("Digital · Fast"), ANALOG("Analog · Two passes")
+    }
+    private var selected = Engine.ROBUST
+    private val digital get() = selected != Engine.ANALOG
+    private var transfer: Digital.Transfer? = null
     private var encoded: Digital.Frame? = null
     private lateinit var engine: Button
     private lateinit var selfTest: Button
@@ -75,7 +81,7 @@ class Main : Activity() {
             setOnClickListener { click() }
         }
         add(label("Acoup", 34f), 50, 0)
-        add(label("SOUND   /   IMAGE      •      0.5", 12f).apply { setTextColor(mint) }, 24, 0)
+        add(label("SOUND   /   IMAGE      •      0.6", 12f).apply { setTextColor(mint) }, 24, 0)
         val tabs = LinearLayout(this)
         sendTab = button("Send") { sending = true; refresh() }
         receiveTab = button("Receive") { sending = false; refresh() }
@@ -105,7 +111,11 @@ class Main : Activity() {
         micMode.background = shape(panel)
         add(micMode, 48)
         engine = button("") {
-            digital = !digital
+            selected = when (selected) {
+                Engine.ROBUST -> Engine.FAST
+                Engine.FAST -> Engine.ANALOG
+                Engine.ANALOG -> Engine.ROBUST
+            }
             refresh()
         }
         engine.background = shape(panel)
@@ -149,13 +159,14 @@ class Main : Activity() {
         busy = false
         signal.visibility = View.GONE
         engine.visibility = if (sending) View.VISIBLE else View.GONE
-        engine.text = if (digital) "Digital · JPEG 85   ↻" else "Analog · Two passes   ↻"
+        engine.text = "${selected.title}   ↻"
+        transfer = encoded?.let { Digital.Transfer(it, selected == Engine.ROBUST) }
         selfTest.visibility = if (sending && digital && encoded != null) View.VISIBLE else View.GONE
         quality.visibility = if (sending && picture != null) View.VISIBLE else View.GONE
         picture?.let {
             val size = Scan.Size(it.width, it.height)
             val name = if (detailed) "Detail" else "Standard"
-            val duration = if (digital) encoded?.seconds else size.seconds
+            val duration = if (digital) transfer?.seconds else size.seconds
             quality.text = "$name · ${it.width} × ${it.height} · ~${duration ?: "?"}s   ↻"
         }
         micMode.visibility = if (sending) View.GONE else View.VISIBLE
@@ -215,7 +226,7 @@ class Main : Activity() {
             source = original
             picture = result
             encoded = frame
-            if (frame == null) digital = false
+            if (frame == null) selected = Engine.ANALOG
             refresh(if (frame == null) "JPEG preparation failed. Analog is available." else null)
         }
     }
@@ -274,13 +285,13 @@ class Main : Activity() {
     private fun transmit() {
         val bitmap = picture ?: return
         if (digital) {
-            val frame = encoded ?: return refresh("Choose another photo or switch to Analog.")
-            bar.max = frame.packets.size
+            val frame = transfer ?: return refresh("Choose another photo or switch to Analog.")
+            bar.max = frame.count
             runJob("Sending digital audio…") { id ->
                 Audio.sendDigital(frame, { generation == id }) { n ->
                     post(id) {
                         bar.progress = n
-                        status.text = "Digital · Packet $n of ${frame.packets.size}"
+                        status.text = "Digital · Packet $n of ${frame.count}"
                     }
                 }
                 post(id) { refresh("Playback finished. Check the receiving phone.") }
@@ -303,8 +314,8 @@ class Main : Activity() {
     }
 
     private fun testDigital() {
-        val frame = encoded ?: return
-        bar.max = frame.packets.size
+        val frame = transfer ?: return
+        bar.max = frame.count
         runJob("Testing JPEG and audio locally…") { id ->
             var decoded = 0
             val assembler = Digital.Assembler({}, { size, y, bytes ->
@@ -312,15 +323,21 @@ class Main : Activity() {
                 if (pixels != null) decoded += pixels.size / size.width
                 pixels != null
             }, {})
-            val reader = Modem.Reader(assembler::accept)
-            for ((i, packet) in frame.packets.withIndex()) {
+            val feed: (ShortArray) -> Unit = if (frame.robust) {
+                val reader = Tones.Reader(Robust.Join(assembler::accept)::accept);
+                { data: ShortArray -> reader.feed(data) }
+            } else {
+                val reader = Modem.Reader(assembler::accept);
+                { data: ShortArray -> reader.feed(data) }
+            }
+            for (i in 0 until frame.count) {
                 if (generation != id) return@runJob
-                reader.feed(packet.pcm())
-                reader.feed(ShortArray(Digital.GAP))
+                feed(frame.pcm(i))
+                feed(ShortArray(Digital.GAP))
                 post(id) { bar.progress = i + 1 }
             }
             post(id) {
-                val ok = decoded == picture?.height && assembler.packets == frame.packets.size
+                val ok = decoded == picture?.height && assembler.packets == encoded?.packets?.size
                 refresh(if (ok) "Local test passed · $decoded rows decoded. Speakers and mic untested."
                         else "Local test failed · $decoded rows decoded.")
             }

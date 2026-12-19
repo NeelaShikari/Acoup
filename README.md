@@ -1,6 +1,12 @@
-# Acoup 0.5
+# Acoup 0.6
 
 Install the same APK on both Android 10+ phones. Begin in a quiet room at close range with moderate volume. Keep both apps visible. Sound carries the image without encryption. Nothing is uploaded.
+
+## Mode selection
+
+Tap the mode button on Send to cycle Digital Robust, Digital Fast and Analog. Both ends need 0.6 for Robust. Fast retains the 0.5 signal. Start a fresh listening session before changing modes.
+
+Robust is the default. Each 128-byte block uses four tones, interleaving, convolutional coding and a CRC. One extra XOR block can repair one missing block per group. Robust Sync counts detected training sequences, and Valid counts blocks passing CRC. The receiver can finish before the redundant header. If all strips are missing, compare Sync and Valid before stopping.
 
 ## Try Digital
 1. On the receiver select Receive, Standard mic, Start listening.
@@ -8,7 +14,7 @@ Install the same APK on both Android 10+ phones. Begin in a quiet room at close 
 3. Tap Send with sound. The receiver recognizes the format and displays strips as they arrive. Use Save PNG when complete. If playback ends with the receiver still waiting, tap Stop to save a partial image.
 4. If Digital stays at zero, move closer or try Analog. Digital counts recognized packet headers and Valid counts accepted packets. Start a fresh listening session before changing formats.
 
-Digital uses JPEG quality 85, 16-row strips and 48 kHz differential QPSK. A convolutional code corrects some bit errors. CRC-32 rejects corrupted packets. A second copy of the shared JPEG bytes at the end lets the decoder recover if it missed the first header. Missing strips remain blank. There is no automatic retransmission. Android JPEG output varies by device. The earlier desktop lab uses a different packet format.
+Both digital modes use JPEG quality 85 and 16-row strips. Fast uses 48 kHz differential QPSK. A convolutional code corrects some bit errors. CRC-32 rejects corrupted packets. A second copy of the shared JPEG bytes at the end lets the decoder recover if it missed the first header. Missing strips remain blank. There is no automatic retransmission. Android JPEG output varies by device. The earlier desktop lab uses a different packet format.
 
 ## Analog fallback
 Tap Digital on the sender to switch to the v0.4 two-pass format. The first pass duplicates even rows. The second replaces them with odd rows. A received row can still contain color noise. The v0.5 receiver also understands v0.3 analog scans.
@@ -21,8 +27,10 @@ The supplied APK was built using build.ps1 in the original workspace with the ad
 ## PC tests
 From the source folder with Kotlin and Java 17 installed, run the following commands.
 
-    kotlinc src/Scan.kt src/InputMonitor.kt src/Digital.kt src/Modem.kt test -include-runtime -d checks.jar
+    kotlinc src/Scan.kt src/InputMonitor.kt src/Digital.kt src/Modem.kt src/Tones.kt src/Trellis.kt src/Robust.kt test -include-runtime -d checks.jar
     java -cp checks.jar acoup.ScanTestKt
-    java -cp checks.jar acoup.DigitalTestKt sample.png bars.wav
+    java -cp checks.jar acoup.DigitalTestKt sample.png fast.wav robust.wav
+    java -cp checks.jar acoup.BurstTestKt
 
-DigitalTest uses desktop JPEG encoding and verifies the same modem and packet assembly used on Android. It generates a four-strip color test WAV. The sample image is processed locally and is not in that WAV. Actual Android JPEG handling, audio routing and acoustic range require device testing.
+DigitalTest uses desktop JPEG encoding and verifies the same modem and packet assembly used on Android. It generates four-strip color test WAVs. The sample image is processed locally and is not in that WAV. Actual Android JPEG handling, audio routing and acoustic range require device testing.
+

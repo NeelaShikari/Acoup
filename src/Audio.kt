@@ -2,6 +2,7 @@ package acoup
 
 import android.media.*
 import acoup.digital.Modem
+import acoup.digital.Tones
 
 object Audio {
     private const val PCM = AudioFormat.ENCODING_PCM_16BIT
@@ -27,7 +28,13 @@ object Audio {
                     line(size,y,pixels)
                 }
             }
+            var robust = false
             val digital = Modem.Reader(assembler::accept)
+            val join = Robust.Join(assembler::accept)
+            val tones = Tones.Reader {
+                robust = true
+                join.accept(it)
+            }
             val chunk = ShortArray(2048)
             var samples = 0
             val monitor = InputMonitor()
@@ -35,9 +42,12 @@ object Audio {
                 val count = recorder.read(chunk, 0, chunk.size)
                 check(count > 0)
                 // Digital demodulation uses unfiltered PCM. The analog decoder uses the high-pass filter.
-                if (!analog) digital.feed(chunk,count)
+                if (!analog) {
+                    if (!robust) digital.feed(chunk,count)
+                    if (robust || assembler.packets == 0) tones.feed(chunk,count)
+                }
                 monitor.process(chunk, count)
-                if (assembler.packets == 0) decoder.feed(chunk, count)
+                if (!robust && assembler.packets == 0) decoder.feed(chunk, count)
 
                 samples += count
                 if (samples >= Scan.RATE / 5) {
@@ -47,7 +57,11 @@ object Audio {
                         null -> "Mic"
                         else -> "External mic"
                     }
-                    val stats = "Analog ${decoder.syncCount} · Digital ${digital.syncs} · Valid ${assembler.packets}"
+                    val stats = when {
+                        robust || tones.syncs > 0 && !analog && digital.syncs == 0 ->
+                            "Robust · Sync ${tones.syncs} · Valid ${tones.valid}"
+                        else -> "Analog ${decoder.syncCount} · Fast ${digital.syncs} · Valid ${assembler.packets}"
+                    }
                     meter(monitor.read(), stats, route)
                     samples = 0
 
@@ -58,12 +72,12 @@ object Audio {
         }
     }
 
-    fun sendDigital(frame: Digital.Frame, active: () -> Boolean, progress: (Int) -> Unit) {
+    fun sendDigital(frame: Digital.Transfer, active: () -> Boolean, progress: (Int) -> Unit) {
         playback(active) { play ->
             val gap = ShortArray(Digital.GAP)
-            for ((i, packet) in frame.packets.withIndex()) {
+            for (i in 0 until frame.count) {
                 if (!active()) break
-                play(packet.pcm())
+                play(frame.pcm(i))
                 play(gap)
                 progress(i+1)
             }

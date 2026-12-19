@@ -40,6 +40,7 @@ fun main(args: Array<String>) {
             bytes.toByteArray()
         }
         val frame = Digital.pack(shape,strips)
+        checkRobust(frame, strips, if (image === bars) File(args[2]) else null)
         val pcm = ShortArray(frame.samples)
         var pos = 12000
         val positions = mutableListOf<Int>()
@@ -86,5 +87,60 @@ fun main(args: Array<String>) {
             println("$shape seconds=${pcm.size/48000.0} dropped=$loss received=$seen")
             check(finished && seen == strips.indices.filter { it+1 != loss }.toSet())
         }
+    }
+}
+
+private fun checkRobust(frame: Digital.Frame, strips: List<ByteArray>, wav: File?) {
+    val tx = Digital.Transfer(frame,true)
+    val pcm = ShortArray(tx.samples)
+    var at = 12000
+    for (i in 0 until tx.count) {
+        val block = tx.pcm(i)
+        block.copyInto(pcm,at)
+        at += block.size + Digital.GAP
+    }
+    check(at+4800 == pcm.size)
+    if (wav != null) {
+        val bytes = java.nio.ByteBuffer.allocate(2*pcm.size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        bytes.asShortBuffer().put(pcm)
+        val format = AudioFormat(48000f,16,1,true,false)
+        AudioInputStream(bytes.array().inputStream(),format,pcm.size.toLong()).use {
+            AudioSystem.write(it,AudioFileFormat.Type.WAVE,wav)
+        }
+    }
+    for (drop in listOf(false,true)) {
+        val input = pcm.copyOf()
+        if (drop) {
+            var offset = 12000
+            for (packet in frame.packets) {
+                val length = acoup.digital.Tones.samples + Digital.GAP
+                input.fill(0,offset,offset+length)
+                offset += Robust.split(packet).size * length
+            }
+            val rng = Random(13)
+            for (i in input.indices.reversed()) {
+                val delay = if (i>=264) input[i-264].toInt() else 0
+                input[i] = (.05*input[i]+.025*delay+rng.nextInt(-250,251)).toInt().toShort()
+            }
+        }
+        var got = 0
+        val asm = Digital.Assembler({}, { _,y,bytes ->
+            check(bytes.contentEquals(strips[y/16]))
+            got++
+            true
+        },{})
+        val reader = acoup.digital.Tones.Reader(Robust.Join(asm::accept)::accept)
+        val analog = Scan.Decoder { _,_,_ -> error("False analog lock") }
+        val fast = Modem.Reader { _,_ -> error("False fast lock") }
+        val monitor = InputMonitor()
+        for (i in input.indices step 2048) {
+            val chunk = input.copyOfRange(i,minOf(input.size,i+2048))
+            if (reader.valid==0) fast.feed(chunk)
+            reader.feed(chunk)
+            monitor.process(chunk,chunk.size)
+            if (reader.valid==0) analog.feed(chunk,chunk.size)
+        }
+        println("Robust: ${tx.seconds}s drop=$drop sync=${reader.syncs} valid=${reader.valid}/${tx.count} strips=$got/${strips.size}")
+        check(got == strips.size && asm.packets==frame.packets.size)
     }
 }

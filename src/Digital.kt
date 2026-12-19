@@ -1,6 +1,7 @@
 package acoup
 
 import acoup.digital.Modem
+import acoup.digital.Tones
 import java.util.zip.CRC32
 
 /** A frame has a shared JPEG prefix, one packet per strip, then a backup prefix. */
@@ -15,6 +16,15 @@ object Digital {
     data class Frame(val packets: List<Packet>) {
         val samples = 16800 + packets.sumOf { Modem.samples(it.data.size) + GAP }
         val seconds = (samples + Modem.RATE - 1) / Modem.RATE
+    }
+
+    class Transfer(frame: Frame, val robust: Boolean) {
+        private val packets = frame.packets
+        private val blocks = if (robust) packets.flatMap(Robust::split) else emptyList()
+        val count = if (robust) blocks.size else packets.size
+        val samples = if (robust) 16800 + count*(Tones.samples+GAP) else frame.samples
+        val seconds = (samples + Modem.RATE - 1) / Modem.RATE
+        fun pcm(i: Int) = if (robust) Tones.encode(blocks[i]) else packets[i].pcm()
     }
 
     fun pack(size: Scan.Size, strips: List<ByteArray>): Frame {

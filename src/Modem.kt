@@ -10,7 +10,7 @@ object Modem {
     private const val TRAINING = 64
     private const val HEADER = 4
     private const val MAX_BODY = 8192
-    private const val TAIL = 6
+
     private val cosine = DoubleArray(PERIOD) { cos(4*PI*it/PERIOD) }
     private val sine = DoubleArray(PERIOD) { sin(4*PI*it/PERIOD) }
     private val training = kotlin.random.Random(301).let { rng -> IntArray(TRAINING) { rng.nextInt(4) } }
@@ -24,13 +24,7 @@ object Modem {
     private val reference = DoubleArray(TRAINING*PERIOD) { carrier(training[it/PERIOD], it%PERIOD) }
     private val quadrature = DoubleArray(reference.size) { carrier(training[it/PERIOD]+1, it%PERIOD) }
 
-    // Rate 1/2, constraint length 7, generators 171 and 133 octal.
-    private val rotation = IntArray(128) {
-        val a = (it and 121).countOneBits() and 1
-        val b = (it and 91).countOneBits() and 1
-        intArrayOf(0,1,3,2)[2*a+b]
-    }
-    private fun steps(bytes: Int) = 8*bytes + TAIL
+    private fun steps(bytes: Int) = Trellis.steps(bytes)
     private fun check(data: ByteArray): Long = CRC32().apply { update(data) }.value
     private fun u(b: Byte) = b.toInt() and 255
 
@@ -50,11 +44,8 @@ object Modem {
         training.forEach(::emit)
         var phase = training.last()
         fun block(data: ByteArray) {
-            var state = 0
-            repeat(steps(data.size)) { i ->
-                val bit = if (i/8 < data.size) (u(data[i/8]) shr (7-i%8)) and 1 else 0
-                state = ((state shl 1) or bit) and 127
-                phase = (phase + rotation[state]) and 3
+            for (turn in Trellis.encode(data)) {
+                phase = (phase + turn) and 3
                 emit(phase)
             }
         }
@@ -191,9 +182,7 @@ object Modem {
 
         // Soft-decision Viterbi. Each byte of history stores the winning predecessor.
         private fun decode(at: Int, bytes: Int): ByteArray {
-            val history = ByteArray(steps(bytes)*64)
-            var score = DoubleArray(64) { if (it==0) 0.0 else Double.NEGATIVE_INFINITY }
-            var next = DoubleArray(64)
+            val decoder = Trellis.Decoder(bytes)
             val metric = DoubleArray(4)
             var lastI = 0.0
             var lastQ = 0.0
@@ -217,27 +206,12 @@ object Modem {
                     metric[1] = lastI*y - lastQ*x
                     metric[2] = -metric[0]
                     metric[3] = -metric[1]
-                    for (state in 0..63) {
-                        val prev = state shr 1
-                        val a = score[prev] + metric[rotation[state]]
-                        val b = score[prev+32] + metric[rotation[state+64]]
-                        next[state] = max(a,b)
-                        history[t*64+state] = (if (a>=b) prev else prev+32).toByte()
-                    }
-                    val swap = score
-                    score = next
-                    next = swap
+                    decoder.push(t, metric)
                 }
                 lastI = x
                 lastQ = y
             }
-            val data = ByteArray(bytes)
-            var state = 0
-            for (t in steps(bytes)-1 downTo 0) {
-                if (t/8 < bytes) data[t/8] = (u(data[t/8]) or ((state and 1) shl (7-t%8))).toByte()
-                state = history[t*64+state].toInt()
-            }
-            return data
+            return decoder.result()
         }
     }
 }
