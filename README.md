@@ -1,4 +1,12 @@
-# Acoup 0.7.1
+# Acoup
+
+Acoup sends small images between Android phones using audible sound. The receiver draws each strip as it arrives. No internet connection is needed for transfers.
+
+**Current version** 0.7.1 · Android 10+ · Kotlin · [Version history](CHANGELOG.md)
+
+**Experimental.** Reception depends on the speaker, microphone, placement and background noise. Reliable range is still under investigation. Avoid sending sensitive images because anyone nearby can record the sound.
+
+## Comparing playback paths
 
 For a controlled comparison, use Send test bars in the emulator and compare with playing the original 0.7 test WAV on the PC. The fixture contains the same PCM. Following digital playback the sender reports Android AudioTrack underruns. A zero count cannot rule out Windows or emulator processing.
 
@@ -10,7 +18,7 @@ Install the same APK on both Android 10+ phones. Begin in a quiet room at close 
 
 Tap the mode button on Send to cycle Digital Robust, Digital Fast and Analog. Use 0.7 at both ends for the new warm-up and filtering. Fast retains the 0.5 signal. Start a fresh listening session before changing modes.
 
-Robust is the default. Each 128-byte block uses four tones, interleaving, convolutional coding and a CRC. One extra XOR block can repair one missing block per group. Robust begins with a 1.2-second warm-up. Wait for Ready before starting playback. The four dB readings show the strongest 60 ms increases at 1, 2, 3 and 4 kHz relative to the initial 400 ms of background audio. They include any other sounds at those frequencies. Reading indicates a pending block. Valid and Failed count completed CRC checks only. A missed sync increments neither counter. The receiver can finish before the redundant header. If all strips are missing, compare Sync and Valid before stopping.
+Robust is the default. Each 128-byte block uses four tones, interleaving, convolutional coding and a CRC. One extra XOR block can repair one missing block per group. Robust begins with a 1.2-second warm-up. Wait for Ready before starting playback. The four dB readings show the strongest 60 ms increases at 1, 2, 3 and 4 kHz relative to the initial 400 ms of background audio. They include any other sounds at those frequencies. Reading indicates a pending block. Valid and Failed count completed CRC checks only. A missed sync increments neither counter. The receiver can finish before the redundant header. If strips are missing, record the Valid and Failed counts before stopping.
 
 ## Try Digital
 1. On the receiver select Receive, Standard mic, Start listening.
@@ -36,8 +44,6 @@ From the source folder with Kotlin and Java 17 installed, run the following comm
     java -cp checks.jar acoup.DigitalTestKt sample.png fast.wav robust.wav
     java -cp checks.jar acoup.BurstTestKt
     java -cp checks.jar acoup.RangeTestKt
+    java -cp checks.jar acoup.WaveTestKt assets/bars.wav
 
 DigitalTest uses desktop JPEG encoding and verifies the same modem and packet assembly used on Android. It generates four-strip color test WAVs. The sample image is processed locally and is not in that WAV. Actual Android JPEG handling, audio routing and acoustic range require device testing.
-
-
-

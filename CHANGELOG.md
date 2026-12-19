@@ -1,0 +1,20 @@
+# Version history
+
+These entries refer to source snapshots recovered from the original Acoup archives. Git commit dates record when the archives were imported.
+
+| Tag | Changes |
+| --- | --- |
+| v0.7.1 | Reference WAV playback, WAV export and Android buffer underrun count |
+| v0.7 | Four-tone warm-up, bass filtering and separate packet counters |
+| v0.6 | Robust digital mode with four tones and a repair block |
+| v0.5 | JPEG strips and the first digital modem |
+| v0.4 | Adaptive image dimensions and selectable resolution |
+| v0.3 | Analog two-pass transfer and microphone diagnostics |
+
+## Preparing another version
+
+1. Change the version name and increment the Android version code in both AndroidManifest.xml and build.gradle.kts. Keep the values identical.
+2. Run the modem checks in README.md. Build the APK and verify its signature. Document physical tests separately from simulations.
+3. Update this file. Review staged files and keep signing keys, local toolchains, personal images and recorded audio outside Git.
+4. Commit the source changes to main. Tag the tested commit with an annotated version tag such as v0.8. Push main and the new tag.
+5. For a downloadable release, attach the locally signed APK to the matching GitHub Release. Check that it uses the same signing certificate as the previous build. GitHub Actions debug builds use temporary signing keys.
