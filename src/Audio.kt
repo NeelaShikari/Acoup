@@ -12,7 +12,7 @@ object Audio {
     }
 
     fun listen(mode: Mode, active: () -> Boolean,
-               meter: (InputMonitor.Reading, Int, String) -> Unit, line: (Int, IntArray) -> Unit) {
+               meter: (InputMonitor.Reading, Int, String) -> Unit, line: (Scan.Size, Int, IntArray) -> Unit) {
         val channel = AudioFormat.CHANNEL_IN_MONO
         val recorder = AudioRecord(mode.source, Scan.RATE, channel, PCM, Scan.RATE)
         try {
@@ -46,7 +46,7 @@ object Audio {
         }
     }
 
-    fun send(pixels: IntArray, active: () -> Boolean, progress: (Int) -> Unit) {
+    fun send(size: Scan.Size, pixels: IntArray, active: () -> Boolean, progress: (Int) -> Unit) {
         val track = AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
             .setAudioFormat(AudioFormat.Builder().setSampleRate(Scan.RATE)
@@ -65,9 +65,9 @@ object Audio {
                 }
             }
             play(ShortArray(12000))
-            repeat(Scan.HEIGHT) {
+            repeat(size.height) {
                 if (!active()) return
-                play(Scan.encode(Scan.rowAt(it), pixels))
+                play(Scan.encode(size.rowAt(it), pixels, size))
                 progress(it + 1)
             }
             play(ShortArray(4800))
@@ -81,5 +81,3 @@ object Audio {
         }
     }
 }
-
-

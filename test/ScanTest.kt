@@ -12,7 +12,7 @@ fun main() {
     }
     val rows = mutableListOf<Int>()
     var error = 0L
-    val decoder = Scan.Decoder { y, pixels ->
+    val decoder = Scan.Decoder { _, y, pixels ->
         rows.add(y)
         pixels.forEachIndexed { x, pixel ->
             for (shift in listOf(0,8,16)) {
@@ -36,6 +36,12 @@ fun main() {
     check(rows == expected)
     check(mae < 5)
     roomTest(colors)
+    for (limit in listOf(128,192)) {
+        for ((w,h) in listOf(1280 to 800,800 to 1280,100 to 100,1920 to 1080)) {
+            val size = Scan.fit(w,h,limit)
+            roomTest(IntArray(size.width*size.height) { random.nextInt(0x1000000) },size)
+        }
+    }
     for (hz in listOf(500,1000,2000,3000,4000)) {
         val monitor = InputMonitor()
         val tone = ShortArray(9600) { (300*kotlin.math.sin(2*Math.PI*hz*it/48000)).toInt().toShort() }
@@ -47,10 +53,10 @@ fun main() {
 }
 
 // Echo delayed by 5.5 ms, with low microphone gain and background noise.
-private fun roomTest(colors: IntArray) {
+private fun roomTest(colors: IntArray, size: Scan.Size = Scan.legacy) {
     val rng = Random(45)
     val rows = mutableListOf<Int>()
-    val decoder = Scan.Decoder { y, _ -> rows.add(y) }
+    val decoder = Scan.Decoder { format, y, pixels -> check(format == size && pixels.size == size.width); rows.add(y) }
     val history = ShortArray(264)
     val monitor = InputMonitor()
     var pos = 0
@@ -70,10 +76,9 @@ private fun roomTest(colors: IntArray) {
         }
     }
     play(ShortArray(48017))
-    val expected = (0 until 96).map(Scan::rowAt)
-    for (y in expected) play(Scan.encode(y, colors))
+    val expected = (0 until size.height).map(size::rowAt)
+    for (y in expected) play(Scan.encode(y, colors,size))
     play(ShortArray(48000))
-    println("Echo test: ${rows.size} rows, ${rows.distinct().size} unique")
+    println("Echo test $size ${size.seconds}s: ${rows.size} rows, ${rows.distinct().size} unique")
     check(rows == expected)
 }
-

@@ -10,14 +10,16 @@ import android.os.Bundle
 import android.view.*
 import android.widget.*
 import java.util.concurrent.Executors
-import acoup.Scan.WIDTH
-import acoup.Scan.HEIGHT
+
 
 class Main : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     @Volatile private var generation = 0
     private var busy = false
     private var sending = true
+    private var source: Bitmap? = null
+    private var detailed = false
+    private lateinit var quality: Button
     private var picture: Bitmap? = null
     private var received: Bitmap? = null
     private var pendingSave: Bitmap? = null
@@ -68,7 +70,7 @@ class Main : Activity() {
             setOnClickListener { click() }
         }
         add(label("Acoup", 34f), 50, 0)
-        add(label("SOUND   /   IMAGE      •      128 × 96", 12f).apply { setTextColor(mint) }, 24, 0)
+        add(label("SOUND   /   IMAGE      •      0.4", 12f).apply { setTextColor(mint) }, 24, 0)
         val tabs = LinearLayout(this)
         sendTab = button("Send") { sending = true; refresh() }
         receiveTab = button("Receive") { sending = false; refresh() }
@@ -83,20 +85,27 @@ class Main : Activity() {
             contentDescription = "Image preview"
         }
         add(preview, minOf(330, (resources.configuration.screenWidthDp - 44)*3/4), 18)
-        bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = HEIGHT }
+        bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 96 }
         add(bar, 8)
         signal = label("", 13f).apply { setTextColor(mint) }
         add(signal, 64, 2)
         val manager = getSystemService(android.media.AudioManager::class.java)
         val raw = manager.getProperty(android.media.AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
         val modes = Audio.Mode.values().filter { raw || it != Audio.Mode.RAW }
-        mode = modes.first()
+
         micMode = button("") {
             mode = modes[(modes.indexOf(mode) + 1) % modes.size]
             refresh()
         }
         micMode.background = shape(panel)
         add(micMode, 48)
+        quality = button("") {
+            detailed = !detailed
+            resize()
+            refresh()
+        }
+        quality.background = shape(panel)
+        add(quality, 48)
         status = label("", 15f)
         add(status, 66, 4)
         action = button("") {
@@ -126,6 +135,12 @@ class Main : Activity() {
     private fun refresh(message: String? = null) {
         busy = false
         signal.visibility = View.GONE
+        quality.visibility = if (sending && picture != null) View.VISIBLE else View.GONE
+        picture?.let {
+            val size = Scan.Size(it.width, it.height)
+            val name = if (detailed) "Detail" else "Standard"
+            quality.text = "$name · ${it.width} × ${it.height} · ~${size.seconds}s   ↻"
+        }
         micMode.visibility = if (sending) View.GONE else View.VISIBLE
         micMode.text = "Mic mode · ${mode.title}   ↻"
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -161,22 +176,21 @@ class Main : Activity() {
     }
 
     private fun load(uri: Uri): Bitmap {
-        val image = ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { decoder, info, _ ->
+        return ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            decoder.setTargetSampleSize(maxOf(1, info.size.width / WIDTH, info.size.height / HEIGHT))
+            decoder.setTargetSampleSize(maxOf(1, maxOf(info.size.width, info.size.height) / 384))
         }
-        val result = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
-        val dest = RectF()
-        Matrix().apply {
-            setRectToRect(RectF(0f,0f,image.width.toFloat(),image.height.toFloat()),
-                RectF(0f,0f,WIDTH.toFloat(),HEIGHT.toFloat()), Matrix.ScaleToFit.CENTER)
-            mapRect(dest, RectF(0f,0f,image.width.toFloat(),image.height.toFloat()))
-        }
+    }
+
+    private fun resize() {
+        val original = source ?: return
+        val size = Scan.fit(original.width, original.height, if (detailed) 192 else 128)
+        val result = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
         Canvas(result).apply {
             drawColor(Color.BLACK)
-            drawBitmap(image, null, dest, Paint(Paint.FILTER_BITMAP_FLAG))
+            drawBitmap(original, null, Rect(0, 0, size.width, size.height), Paint(Paint.FILTER_BITMAP_FLAG))
         }
-        return result
+        picture = result
     }
 
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
@@ -185,7 +199,7 @@ class Main : Activity() {
         if (result != RESULT_OK) return
         if (request == 1) runJob("Opening image…") { id ->
             val bitmap = load(uri)
-            post(id) { picture = bitmap; refresh() }
+            post(id) { source = bitmap; resize(); refresh() }
         } else if (request == 2) {
             val bitmap = pendingSave ?: return
             runJob("Saving…") { id ->
@@ -210,6 +224,7 @@ class Main : Activity() {
     private fun runJob(message: String, task: (Int) -> Unit) {
         val id = ++generation
         busy = true
+        quality.visibility = View.GONE
         micMode.visibility = View.GONE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         sendTab.isEnabled = false
@@ -230,13 +245,15 @@ class Main : Activity() {
 
     private fun transmit() {
         val bitmap = picture ?: return
+        val size = Scan.Size(bitmap.width, bitmap.height)
+        bar.max = size.height
         runJob("Sending…") { id ->
-            val pixels = IntArray(WIDTH * HEIGHT)
-            bitmap.getPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT)
-            Audio.send(pixels, { generation == id }) { count ->
+            val pixels = IntArray(size.width * size.height)
+            bitmap.getPixels(pixels, 0, size.width, 0, 0, size.width, size.height)
+            Audio.send(size, pixels, { generation == id }) { count ->
                 post(id) {
                     bar.progress = count
-                    status.text = "Sending   •   Pass ${if (count <= 48) 1 else 2} of 2   •   $count / 96"
+                    status.text = "Sending   •   Pass ${if (count <= size.height/2) 1 else 2} of 2   •   $count / ${size.height}"
                 }
             }
             post(id) { refresh("Playback finished. Check the receiving phone.") }
@@ -244,8 +261,8 @@ class Main : Activity() {
     }
 
     private fun listen() {
-        val frame = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
-        val seen = BooleanArray(HEIGHT)
+        var frame: Bitmap? = null
+        var seen = BooleanArray(0)
         var count = 0
         runJob("Listening for Acoup…") { id ->
             Audio.listen(mode, { generation == id }, { reading, syncs, route ->
@@ -267,25 +284,30 @@ class Main : Activity() {
                         else -> "Tone detected. Waiting for a valid row…"
                     }
                 }
-            }) { y, pixels ->
+            }) { size, y, pixels ->
                 post(id) {
-                    if (y == 0 && count > 0) {
-                        seen.fill(false)
-                        frame.eraseColor(Color.BLACK)
+                    val (width, height) = size
+                    if (frame == null || y == 0) {
+                        frame = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                        frame?.eraseColor(Color.BLACK)
+                        seen = BooleanArray(height)
+                        bar.max = height
                         count = 0
                     }
+                    val image = frame ?: return@post
+                    if (image.width != width || image.height != height) return@post
                     if (!seen[y]) count++
                     seen[y] = true
-                    frame.setPixels(pixels, 0, WIDTH, 0, y, WIDTH, 1)
-                    if (y % 2 == 0 && !seen[y+1]) frame.setPixels(pixels, 0, WIDTH, 0, y+1, WIDTH, 1)
-                    received = frame
-                    preview.setImageBitmap(frame)
+                    image.setPixels(pixels, 0, width, 0, y, width, 1)
+                    if (y % 2 == 0 && !seen[y+1]) image.setPixels(pixels, 0, width, 0, y+1, width, 1)
+                    received = image
+                    preview.setImageBitmap(image)
                     preview.invalidate()
                     bar.progress = count
-                    status.text = "Receiving   •   Pass ${y%2+1} of 2   •   $count / 96"
-                    if (count == HEIGHT || y == HEIGHT - 1) {
+                    status.text = "Receiving   •   Pass ${y%2+1} of 2   •   $count / $height"
+                    if (count == height || y == height - 1) {
                         generation++
-                        refresh(if (count == HEIGHT) "All rows received" else "$count of 96 rows received • Partial image")
+                        refresh(if (count == height) "All rows received" else "$count of $height rows received • Partial image")
                     }
                 }
             }
@@ -308,5 +330,3 @@ class Main : Activity() {
         super.onDestroy()
     }
 }
-
-
