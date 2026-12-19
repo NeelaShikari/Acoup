@@ -1,0 +1,57 @@
+package acoup
+
+import kotlin.math.*
+
+/** Measure raw mic levels in 20 ms windows before filtering the decoder input. */
+class InputMonitor {
+    private val frequencies = intArrayOf(500, 1000, 2000, 3000, 4000)
+    private val coeff = DoubleArray(frequencies.size) { 2*cos(2*PI*frequencies[it]/Scan.RATE) }
+    private val a = DoubleArray(coeff.size)
+    private val b = DoubleArray(coeff.size)
+    private var n = 0
+    private var best = 0.0
+    private var hz = 0
+    private var peak = 0
+    private var low1 = 0.0
+    private var low2 = 0.0
+    private val alpha = 1 - exp(-2 * PI * 450 / Scan.RATE)
+
+    fun process(data: ShortArray, count: Int) {
+        for (i in 0 until count) {
+            val s = data[i].toInt()
+            peak = maxOf(peak, abs(s))
+            for (k in coeff.indices) {
+                val next = s + coeff[k]*a[k] - b[k]
+                b[k] = a[k]
+                a[k] = next
+            }
+            if (++n == Scan.RATE/50) {
+                for (k in coeff.indices) {
+                    val power = a[k]*a[k] + b[k]*b[k] - coeff[k]*a[k]*b[k]
+                    val amplitude = 2*sqrt(maxOf(0.0,power))/n
+                    if (amplitude > best) {
+                        best = amplitude
+                        hz = frequencies[k]
+                    }
+                }
+                a.fill(0.0)
+                b.fill(0.0)
+                n = 0
+            }
+            // Two high-pass stages reduce rumble that masks the sync tone.
+            low1 += alpha * (s - low1)
+            val high = s - low1
+            low2 += alpha * (high - low2)
+            data[i] = (high - low2).roundToInt().coerceIn(-32768,32767).toShort()
+        }
+    }
+
+    data class Reading(val peak: Int, val hz: Int, val amplitude: Double)
+    fun read(): Reading {
+        val result = Reading(peak, hz, best)
+        peak = 0
+        hz = 0
+        best = 0.0
+        return result
+    }
+}
