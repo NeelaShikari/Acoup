@@ -17,6 +17,7 @@ object Audio {
                meter: (InputMonitor.Reading, String, String) -> Unit,
                assembler: Digital.Assembler, line: (Scan.Size, Int, IntArray) -> Unit): Boolean {
         var reply = false
+        var replyBand = Fsk.Band.STANDARD
         val channel = AudioFormat.CHANNEL_IN_MONO
         val recorder = AudioRecord(mode.source, Scan.RATE, channel, PCM, Scan.RATE)
         try {
@@ -54,7 +55,8 @@ object Audio {
                 if (assembler.complete) {
                     val timing = fsk.timing
                     if (timing!=null && !assembler.backupReceived) {
-                        reply = awaitSignal(recorder,Receipt.Detector(assembler.imageId,false),
+                        replyBand = checkNotNull(fsk.band)
+                        reply = awaitSignal(recorder,Receipt.Detector(assembler.imageId,false,replyBand),
                             timing.length+Receipt.REQUEST_MARGIN,active)
                     }
                     break
@@ -71,7 +73,7 @@ object Audio {
                         else -> "External mic"
                     }
                     val stats = when {
-                        fsk.timing!=null -> "4-FSK ${fsk.timing?.label} · Valid ${fsk.valid} · Failed ${fsk.failed}"
+                        fsk.timing!=null -> "4-FSK ${fsk.band?.title} ${fsk.timing?.label} · Valid ${fsk.valid} · Failed ${fsk.failed}"
                         robust || tones.syncs > 0 && !analog && digital.syncs == 0 ->
                             "Valid ${tones.valid} · Failed ${tones.failed}" + if (tones.pending) " · Reading…" else " · Robust"
                         else -> "Analog ${decoder.syncCount} · Fast ${digital.syncs} · Valid ${assembler.packets}"
@@ -88,7 +90,7 @@ object Audio {
         return try {
             playback(active,padded=false) { play ->
                 play(ShortArray(Receipt.BEFORE_REPLY))
-                play(Receipt.signal(assembler.imageId,true))
+                play(Receipt.signal(assembler.imageId,true,replyBand))
                 play(ShortArray(2400))
             }
             active()
@@ -111,12 +113,12 @@ object Audio {
         return false
     }
 
-    private fun confirmed(image: ByteArray, active: () -> Boolean): Boolean {
+    private fun confirmed(image: ByteArray, band: Fsk.Band, active: () -> Boolean): Boolean {
         val recorder = AudioRecord(Mode.MIC.source,Scan.RATE,AudioFormat.CHANNEL_IN_MONO,PCM,Scan.RATE)
         try {
             recorder.startRecording()
             check(recorder.recordingState==AudioRecord.RECORDSTATE_RECORDING)
-            return awaitSignal(recorder,Receipt.Detector(image,true),Receipt.LISTEN,active)
+            return awaitSignal(recorder,Receipt.Detector(image,true,band),Receipt.LISTEN,active)
         } finally {
             recorder.release()
         }
@@ -136,14 +138,14 @@ object Audio {
             frame.emitRange(0,frame.backupAt,active,play,progress)
             if (active()) {
                 play(ShortArray(Receipt.BEFORE_REQUEST))
-                play(Receipt.signal(frame.imageId,false))
+                play(Receipt.signal(frame.imageId,false,frame.band))
             }
         }
         if (!active()) return Result(Delivery.ONE_WAY,gaps)
         waiting()
         val start = android.os.SystemClock.elapsedRealtime()
         val received = try {
-            confirmed(frame.imageId,active)
+            confirmed(frame.imageId,frame.band,active)
         } catch (e: RuntimeException) {
             android.util.Log.w("Acoup","Confirmation microphone unavailable",e)
             false

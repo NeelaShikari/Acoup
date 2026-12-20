@@ -24,6 +24,8 @@ class Main : Activity() {
         FSK("Digital · 4-FSK"), ROBUST("Digital · Robust"), FAST("Digital · Fast"), ANALOG("Analog · Two passes")
     }
     private var selected = Engine.FSK
+    private var band = Fsk.Band.STANDARD
+    private lateinit var frequency: Button
     private var timing = Fsk.Timing.MS150
     private lateinit var durationButton: Button
     private val digital get() = selected != Engine.ANALOG
@@ -110,7 +112,7 @@ class Main : Activity() {
         calibrate.setPadding(dp(14),0,dp(14),0)
         heading.addView(calibrate, LinearLayout.LayoutParams(-2, -1))
         add(heading, 50, 0)
-        add(label("Images over sound   ·   v0.13", 12f).apply { setTextColor(mint) }, 24, 0)
+        add(label("Images over sound   ·   v0.14", 12f).apply { setTextColor(mint) }, 24, 0)
         val tabs = LinearLayout(this)
         sendTab = button("Send") { sending = true; expanded = false; showTools = false; refresh() }
         receiveTab = button("Receive") { sending = false; expanded = false; showTools = false; refresh() }
@@ -136,7 +138,8 @@ class Main : Activity() {
         estimate = label("",15f).apply { gravity = Gravity.CENTER; setTextColor(mint) }
         add(estimate,32,6)
         status = label("",15f).apply { gravity = Gravity.CENTER }
-        add(status,68,4)
+        status.minHeight = dp(68)
+        box.addView(status,LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(4) })
         action = button("") {
             when {
                 busy -> stop()
@@ -180,6 +183,14 @@ class Main : Activity() {
                 refresh()
             }
         }
+        frequency = button("") {
+            val bands = Fsk.Band.values()
+            options("Frequency",bands.map { it.label },band.ordinal) {
+                band = bands[it]
+                refresh()
+                root.post { root.smoothScrollTo(0,status.top-dp(12)) }
+            }
+        }
         durationButton = button("") {
             val choices = Fsk.Timing.values()
             options("Symbol duration",listOf("1.25 ms · Fastest","1.5 ms · Default","1.75 ms","2 ms · Slowest"),timing.ordinal) {
@@ -193,7 +204,7 @@ class Main : Activity() {
                 source?.let { original -> prepare(original) } ?: refresh()
             }
         }
-        for (control in listOf(micMode,engine,durationButton,quality)) {
+        for (control in listOf(micMode,engine,durationButton,frequency,quality)) {
             control.background = shape(panel)
             control.setTextColor(mint)
             add(control,48,6)
@@ -243,7 +254,7 @@ class Main : Activity() {
         signal.visibility = View.GONE
         bar.visibility = View.GONE
         settings.visibility = View.VISIBLE
-        val speed = if (selected==Engine.FSK) " · ${timing.label}" else ""
+        val speed = if (selected==Engine.FSK) " · ${band.title} · ${timing.label}" else ""
         val summary = if (sending) "${selected.title}$speed" else "Microphone · ${mode.title}"
         settings.text = (if (expanded) "Hide settings  ▴" else "Settings  ▾") + "\n" + summary
         tools.visibility = if (sending) View.VISIBLE else View.GONE
@@ -251,9 +262,11 @@ class Main : Activity() {
         engine.visibility = if (expanded && sending) View.VISIBLE else View.GONE
         engine.text = "Mode · ${selected.title}   ›"
         durationButton.visibility = if (expanded && sending && selected==Engine.FSK) View.VISIBLE else View.GONE
+        frequency.visibility = durationButton.visibility
+        frequency.text = "Frequency · ${band.title}   ›"
         durationButton.text = "Symbol duration · ${timing.label}   ›"
         transfer = encoded?.let {
-            Digital.Transfer(it, selected==Engine.ROBUST, timing.takeIf { selected==Engine.FSK })
+            Digital.Transfer(it, selected==Engine.ROBUST, timing.takeIf { selected==Engine.FSK },band)
         }
         selfTest.visibility = if (showTools && sending && digital && encoded != null) View.VISIBLE else View.GONE
         bars.visibility = if (showTools && sending) View.VISIBLE else View.GONE
@@ -289,6 +302,7 @@ class Main : Activity() {
         action.text = when {
             !sending -> "Start listening"
             picture == null -> "Choose image"
+            selected==Engine.FSK && band==Fsk.Band.QUIET -> "Send in Quiet mode"
             else -> "Send with sound"
         }
         secondary.visibility = if (bitmap == null) View.GONE else View.VISIBLE
@@ -296,6 +310,8 @@ class Main : Activity() {
         secondary.text = if (sending) "Change image" else "Save PNG"
         status.text = message ?: when {
             !sending -> "Start listening first. A short sound confirms a complete 4-FSK image."
+            selected==Engine.FSK && band==Fsk.Band.QUIET ->
+                "Quiet · 18–21 kHz. Lower the volume and keep both phones away from your ears. Still hear it? You’re pretty special!"
             picture == null -> "Choose a photo to preview it and see how long sending will take."
             selected==Engine.FSK -> "Start listening on the other phone first. A reply shortens the transfer."
             else -> "Use the phone speaker at moderate volume. Start the receiver first."
@@ -368,6 +384,7 @@ class Main : Activity() {
         tools.visibility = View.GONE
         estimate.visibility = View.GONE
         engine.visibility = View.GONE
+        frequency.visibility = View.GONE
         durationButton.visibility = View.GONE
         selfTest.visibility = View.GONE
         bars.visibility = View.GONE

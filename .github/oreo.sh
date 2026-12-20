@@ -53,6 +53,15 @@ grep -q 'Symbol duration .*1.5 ms' "$RUNNER_TEMP/screen.xml"
 tap 'Symbol duration'
 tap '1.75 ms'
 grep -q 'Symbol duration .*1.75 ms' "$RUNNER_TEMP/screen.xml"
+grep -q 'Frequency .*Standard' "$RUNNER_TEMP/screen.xml"
+tap Frequency
+tap Quiet
+grep -q 'Lower the volume' "$RUNNER_TEMP/screen.xml"
+grep -q 'pretty special' "$RUNNER_TEMP/screen.xml"
+adb shell input swipe 400 400 400 1000 350
+sleep 1
+adb shell uiautomator dump /sdcard/acoup.xml
+adb shell cat /sdcard/acoup.xml > "$RUNNER_TEMP/screen.xml"
 tap Receive
 grep -q 'Start listening' "$RUNNER_TEMP/screen.xml"
 tap Calibrate

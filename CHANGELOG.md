@@ -4,6 +4,7 @@ Versions through v0.7.1 were recovered from release archives. Their Git dates re
 
 | Tag | Changes |
 | --- | --- |
+| v0.14 | Optional Quiet mode for 4-FSK uses 18–21 kHz for image data and confirmations. The receiver detects the band automatically. Standard stays the default. |
 | v0.13 | Added high band calibration with 10–22 kHz tone levels and 50 packets across five bands. Image transmission is unchanged. |
 | v0.12 | Simplified Send and Receive, added direct choices under Settings, and grouped diagnostics under Test tools. Audio and image formats remain unchanged. |
 | v0.11 | Added a short sound confirming complete 4-FSK images. The sender skips the backup header only on a matching reply. Image compression and strip repair are unchanged. |

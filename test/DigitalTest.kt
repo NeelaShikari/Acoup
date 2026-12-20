@@ -40,7 +40,7 @@ fun main(args: Array<String>) {
             bytes.toByteArray()
         }
         val frame = Digital.pack(shape,strips)
-        for (timing in Fsk.Timing.values()) checkFsk(frame,strips,timing)
+        for (band in Fsk.Band.values()) for (timing in Fsk.Timing.values()) checkFsk(frame,strips,timing,band)
         checkRobust(frame, strips, if (image === bars) File(args[2]) else null)
         val pcm = ShortArray(frame.samples)
         var pos = 12000
@@ -147,8 +147,8 @@ private fun checkRobust(frame: Digital.Frame, strips: List<ByteArray>, wav: File
     }
 }
 
-private fun checkFsk(frame: Digital.Frame, strips: List<ByteArray>, timing: Fsk.Timing) {
-    val transfer = Digital.Transfer(frame,false,timing)
+private fun checkFsk(frame: Digital.Frame, strips: List<ByteArray>, timing: Fsk.Timing, band: Fsk.Band) {
+    val transfer = Digital.Transfer(frame,false,timing,band)
     val pcm = ShortArray(transfer.samples)
     var cursor = 12000
     transfer.emit({ true },{ data ->
@@ -188,8 +188,8 @@ private fun checkFsk(frame: Digital.Frame, strips: List<ByteArray>, timing: Fsk.
             }
             offset = end
         }
-        println("4-FSK ${timing.label} ${transfer.seconds}s damaged=$damaged valid=${reader.valid}/${transfer.count} strips=$rows")
-        check(reader.timing==timing && complete && rows==strips.size)
+        println("4-FSK $band ${timing.label} ${transfer.seconds}s damaged=$damaged valid=${reader.valid}/${transfer.count} strips=$rows")
+        check(reader.band==band && reader.timing==timing && complete && rows==strips.size)
         check(reader.valid==transfer.count-(if (damaged) 1 else 0))
     }
 }

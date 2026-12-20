@@ -88,7 +88,7 @@ object Calibration {
     private val highMarkers = high.filter { it.khz>8 }.associate {
         it.khz to Marker(24,(it.khz+3)*1000,it.khz*1000)
     }
-    private fun marker(p: Profile) = highMarkers[p.khz] ?: sync
+    internal fun marker(p: Profile) = highMarkers[p.khz] ?: sync
     internal val sync = Marker(24,4400,1400)
     private val sweepAt = start.length+QUIET
     private fun packetsAt(test: Test) = sweepAt+test.sweep.count()*SLOT
@@ -117,16 +117,7 @@ object Calibration {
         var at = LEAD+packetsAt(test)
         for (p in profiles(test)) for (payload in payloads.getValue(p.bytes)) {
             writePacket(pcm,at,p,payload)
-            if (test==Test.HIGH) {
-                // Soften starts and stops without changing the timing or data symbols.
-                fun fade(pos: Int, i: Int) { pcm[pos] = (pcm[pos]*i/MS).toShort() }
-                for (i in 0 until MS) {
-                    fade(at+i,i)
-                    fade(at+sync.length-1-i,i)
-                    fade(at+sync.length+GAP+i,i)
-                    fade(at+span(p)-GAP-1-i,i)
-                }
-            }
+            if (test==Test.HIGH) fadePacket(pcm,at,p)
             at += span(p)
         }
         if (test==Test.HIGH) for (i in pcm.indices) pcm[i] = (pcm[i]/3).toShort()
@@ -228,6 +219,17 @@ object Calibration {
             return Report(detected,tones,scores,pcm.count { abs(it.toInt())>=32760 }>RATE/100)
         }
 
+    }
+
+    internal fun fadePacket(pcm: ShortArray, at: Int, p: Profile) {
+        // Soften starts and stops without changing the timing or data symbols.
+        fun fade(pos: Int, i: Int) { pcm[pos] = (pcm[pos]*i/MS).toShort() }
+        for (i in 0 until MS) {
+            fade(at+i,i)
+            fade(at+sync.length-1-i,i)
+            fade(at+sync.length+GAP+i,i)
+            fade(at+span(p)-GAP-1-i,i)
+        }
     }
 
     internal fun writePacket(pcm: ShortArray, at: Int, p: Profile, payload: ByteArray) {

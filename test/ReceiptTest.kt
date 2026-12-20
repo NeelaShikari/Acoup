@@ -3,18 +3,24 @@ package acoup
 import kotlin.random.Random
 
 fun main() {
+    for (band in Fsk.Band.values()) checkBand(band)
+}
+
+private fun checkBand(band: Fsk.Band) {
     val random = Random(11)
     val image = random.nextBytes(4)
     val other = random.nextBytes(4)
     fun detect(data: ShortArray, expected: ByteArray, reply: Boolean, chunk: Int): Boolean {
-        val detector = Receipt.Detector(expected,reply)
+        val detector = Receipt.Detector(expected,reply,band)
         for (i in data.indices step chunk) {
             if (detector.feed(data.copyOfRange(i,minOf(data.size,i+chunk)))) return true
         }
         return false
     }
     for (reply in listOf(false,true)) {
-        val signal = Receipt.signal(image,reply)
+        val signal = Receipt.signal(image,reply,band)
+        val opposite = Fsk.Band.values().first { it!=band }
+        check(!detect(Receipt.signal(image,reply,opposite),image,reply,2048))
         check(detect(signal,image,reply,2048))
         check(!detect(signal,other,reply,2048))
         check(!detect(signal,image,!reply,2048))
@@ -35,7 +41,7 @@ fun main() {
         for (i in 0 until 600) this[i] = i.toByte()
     } })
     for (timing in Fsk.Timing.values()) {
-        val tx = Digital.Transfer(frame,false,timing)
+        val tx = Digital.Transfer(frame,false,timing,band)
         for (loss in listOf(-1,0,1)) {
             val receiver = Digital.Assembler({}, { _,_,_ -> true }, {})
             val reader = Fsk.Reader(receiver::accept)
@@ -48,10 +54,10 @@ fun main() {
             check(receiver.complete==(loss<0))
             if (receiver.complete) {
                 check(receiver.imageId.contentEquals(tx.imageId))
-                check(detect(Receipt.signal(tx.imageId,false),receiver.imageId,false,2048))
-                check(detect(Receipt.signal(receiver.imageId,true),tx.imageId,true,2048))
+                check(detect(Receipt.signal(tx.imageId,false,band),receiver.imageId,false,2048))
+                check(detect(Receipt.signal(receiver.imageId,true,band),tx.imageId,true,2048))
             } else {
-                reader.feed(Receipt.signal(tx.imageId,false))
+                reader.feed(Receipt.signal(tx.imageId,false,band))
                 reader.feed(ShortArray(Receipt.LISTEN))
                 tx.emitRange(tx.backupAt,tx.count,{true},{ reader.feed(it) },{})
                 check(receiver.backupReceived)
@@ -59,5 +65,5 @@ fun main() {
             }
         }
     }
-    println("All timings passed complete, missing header and missing strip checks")
+    println("$band · All timings passed complete, missing header and missing strip checks")
 }

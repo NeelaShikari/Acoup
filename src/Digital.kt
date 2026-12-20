@@ -18,7 +18,8 @@ object Digital {
         val seconds = (samples + Modem.RATE - 1) / Modem.RATE
     }
 
-    class Transfer(frame: Frame, val robust: Boolean, val timing: Fsk.Timing? = null) {
+    class Transfer(frame: Frame, val robust: Boolean, val timing: Fsk.Timing? = null,
+                   val band: Fsk.Band = Fsk.Band.STANDARD) {
         init { require(!robust || timing==null) }
         private val packets = frame.packets
         private val blocks = when {
@@ -29,7 +30,11 @@ object Digital {
         val count = if (blocks.isEmpty()) packets.size else blocks.size
         val backupAt = if (timing==null) count else count-Robust.split(packets.last(),Fsk.BLOCK).size
         val imageId get() = packets.first().data.copyOfRange(4,META)
-        val intro = if (robust || timing!=null) Tones.leadIn else ShortArray(0)
+        val intro = when {
+            timing!=null && band==Fsk.Band.QUIET -> Fsk.quietIntro
+            robust || timing!=null -> Tones.leadIn
+            else -> ShortArray(0)
+        }
         private val gapSamples = if (timing!=null) 0 else GAP
         val samples = when {
             timing!=null -> 16800 + intro.size + count*timing.length
@@ -57,7 +62,7 @@ object Digital {
         }
 
         fun pcm(i: Int) = when {
-            timing!=null -> Fsk.encode(blocks[i],timing)
+            timing!=null -> Fsk.encode(blocks[i],timing,band)
             robust -> Tones.encode(blocks[i])
             else -> packets[i].pcm()
         }
