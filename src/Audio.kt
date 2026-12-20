@@ -29,6 +29,7 @@ object Audio {
             recorder.startRecording()
             check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
             var analog = false
+            val scan = Analog.Reader(line)
             val decoder = Scan.Decoder { size, y, pixels ->
                 if (assembler.packets == 0) {
                     analog = true
@@ -53,7 +54,10 @@ object Audio {
                 val count = recorder.read(chunk, 0, chunk.size)
                 check(count > 0)
                 // Digital demodulation uses unfiltered PCM. The analog decoder uses the high-pass filter.
-                if (!analog) {
+                if (!analog && !robust && fsk.timing==null && assembler.packets==0) {
+                    scan.feed(chunk,count)
+                }
+                if (!analog && scan.band==null) {
                     if (!robust && (fsk.timing!=null || assembler.packets==0)) fsk.feed(chunk,count)
                     if (fsk.timing==null) {
                         if (!robust) digital.feed(chunk,count)
@@ -74,7 +78,7 @@ object Audio {
                     break
                 }
                 monitor.process(chunk, count)
-                if (fsk.timing==null && !robust && assembler.packets == 0) decoder.feed(chunk, count)
+                if (scan.band==null && fsk.timing==null && !robust && assembler.packets == 0) decoder.feed(chunk, count)
 
                 samples += count
                 if (samples >= Scan.RATE / 5) {
@@ -85,6 +89,7 @@ object Audio {
                         else -> "External mic"
                     }
                     val stats = when {
+                        scan.band!=null -> "Analog · ${scan.band?.title} · ${scan.speed?.title}"
                         fsk.timing!=null -> "4-FSK ${fsk.band?.title} ${fsk.timing?.label} · Valid ${fsk.valid} · Failed ${fsk.failed}"
                         robust || tones.syncs > 0 && !analog && digital.syncs == 0 ->
                             "Valid ${tones.valid} · Failed ${tones.failed}" + if (tones.pending) " · Reading…" else " · Robust"
@@ -201,11 +206,13 @@ object Audio {
             }
         }
 
-    fun send(size: Scan.Size, pixels: IntArray, active: () -> Boolean, progress: (Int) -> Unit) {
+    fun send(size: Scan.Size, pixels: IntArray, speed: Analog.Speed?, band: Fsk.Band,
+             active: () -> Boolean, progress: (Int) -> Unit) {
         playback(active) { play ->
             for (i in 0 until size.height) {
                 if (!active()) break
-                play(Scan.encode(size.rowAt(i),pixels,size))
+                val y = size.rowAt(i)
+                play(if (speed==null) Scan.encode(y,pixels,size) else Analog.encode(size,y,pixels,speed,band))
                 progress(i+1)
             }
         }

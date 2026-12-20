@@ -67,17 +67,7 @@ object Scan {
         val code = if (size == legacy) address(y) else packet(size,y)
         for (i in size.bits-1 downTo 0) tone(if (code and (1 shl i) == 0) 2000.0 else 3000.0, BIT)
 
-        val values = DoubleArray(width * 2)
-        for (x in 0 until width) {
-            val rgb = pixels[y * width + x]
-            val r = rgb shr 16 and 255
-            val g = rgb shr 8 and 255
-            val b = rgb and 255
-            val luma = .299*r + .587*g + .114*b
-            values[x] = luma
-            values[width + x/2] += 64 + (b - luma) / 3.544
-            values[width + width/2 + x/2] += 64 + (r - luma) / 2.804
-        }
+        val values = components(y,pixels,width)
         for (v in values) tone(2200 + v.coerceIn(0.0, 255.0) * 2000 / 255, CELL)
         return pcm
     }
@@ -188,15 +178,34 @@ object Scan {
 
         private fun decode(start: Int, width: Int): IntArray {
             val v = DoubleArray(width * 2) { level(start + it * CELL) }
-            fun channel(value: Double) = value.roundToInt().coerceIn(0, 255)
-            return IntArray(width) { x ->
-                val cb = v[width + x/2] - 128
-                val cr = v[width + width/2 + x/2] - 128
-                val red = channel(v[x] + 1.402*cr)
-                val green = channel(v[x] - .344136*cb - .714136*cr)
-                val blue = channel(v[x] + 1.772*cb)
-                -0x1000000 or (red shl 16) or (green shl 8) or blue
-            }
+            return rgb(v,width)
+        }
+    }
+
+    internal fun components(y: Int, pixels: IntArray, width: Int): DoubleArray {
+        val values = DoubleArray(width * 2)
+        for (x in 0 until width) {
+            val rgb = pixels[y * width + x]
+            val r = rgb shr 16 and 255
+            val g = rgb shr 8 and 255
+            val b = rgb and 255
+            val luma = .299*r + .587*g + .114*b
+            values[x] = luma
+            values[width + x/2] += 64 + (b - luma) / 3.544
+            values[width + width/2 + x/2] += 64 + (r - luma) / 2.804
+        }
+        return values
+    }
+
+    internal fun rgb(v: DoubleArray, width: Int): IntArray {
+        fun channel(value: Double) = value.roundToInt().coerceIn(0, 255)
+        return IntArray(width) { x ->
+            val cb = v[width + x/2] - 128
+            val cr = v[width + width/2 + x/2] - 128
+            val red = channel(v[x] + 1.402*cr)
+            val green = channel(v[x] - .344136*cb - .714136*cr)
+            val blue = channel(v[x] + 1.772*cb)
+            -0x1000000 or (red shl 16) or (green shl 8) or blue
         }
     }
 }

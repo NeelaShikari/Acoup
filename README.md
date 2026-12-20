@@ -2,13 +2,13 @@
 
 Acoup sends small images between Android phones using audible sound. The receiver draws each strip as it arrives. No internet connection is needed for transfers.
 
-**[Download Acoup v0.15 APK](https://github.com/NeelaShikari/Acoup/releases/download/v0.15/Acoup-0.15.apk)** · Android 8.0+ · Kotlin · [Version history](CHANGELOG.md)
+**[Download Acoup v0.16 APK](https://github.com/NeelaShikari/Acoup/releases/download/v0.16/Acoup-0.16.apk)** · Android 8.0+ · Kotlin · [Version history](CHANGELOG.md)
 
 **Experimental.** Reception depends on the speaker, microphone, placement and background noise. Reliable range is still under investigation. Avoid sending sensitive images because anyone nearby can record the sound.
 
 ## Calibrate two phones
 
-Use v0.15 on both phones. Select the microphone under Receive → Settings, then open **Calibrate** on both phones. Tap **Start receiver** on the listening phone. When it says Listening, play one test on the sender. Keep both phones still, use the built-in speaker at low volume and disconnect headphones.
+Use v0.16 on both phones. Select the microphone under Receive → Settings, then open **Calibrate** on both phones. Tap **Start receiver** on the listening phone. When it says Listening, play one test on the sender. Keep both phones still, use the built-in speaker at low volume and disconnect headphones.
 
 - **Play high band test** takes about 74 seconds. A short audible start signal lets the receiver report even completely missing high bands. The sweep measures 10–22 kHz. The 2–5 kHz reference and four higher bands (14–17, 16–19, 17–20 and 18–21 kHz) each carry five 96-byte packets at 1.5 ms and five at 2 ms. Each band carries its own timing chirps. The entire test plays at one third the digital amplitude of the other tests. Keep volume low even when you cannot hear the tones. Stop if uncomfortable.
 - **Play speed test** takes about 60 seconds. It compares 4-FSK at 2–5 kHz with 8-FSK at 1–8 kHz. Each uses 1.25, 1.5, 1.75 and 2 ms per symbol with 24-byte and 96-byte payloads. The bands differ, so results reflect frequency response as well as tone count.
@@ -26,13 +26,13 @@ Use **Copy results** and repeat with the same spacing, orientation and volume. F
 
 For a controlled comparison, use Test tools → Send test bars in the emulator and compare with playing the original 0.7 test WAV on the PC. The fixture contains the same PCM. Following digital playback the sender reports Android AudioTrack underruns. A zero count cannot rule out Windows or emulator processing.
 
-Save WAV for PC comparison stores the selected digital transmission in app storage, replacing the previous signal.wav. Copy-Acoup-WAV.cmd retrieves it from the running Acoup emulator to the launcher folder. It contains your encoded image. Use v0.15 on both devices for the new 4-FSK mode.
+Save WAV for PC comparison stores the selected digital transmission in app storage, replacing the previous signal.wav. Copy-Acoup-WAV.cmd retrieves it from the running Acoup emulator to the launcher folder. It contains your encoded image. Use v0.16 on both devices for the new 4-FSK mode.
 
 Install the same APK on both Android 8.0+ phones. Begin in a quiet room at close range with moderate volume. Keep both apps visible. Sound carries the image without encryption. Nothing is uploaded.
 
 ## Mode selection
 
-Open **Send → Settings → Mode** to choose from Digital 4-FSK, Digital Robust, Digital Fast and Analog. Start a fresh listening session for each transmission.
+Open **Send → Settings → Mode** to choose from Digital 4-FSK, Digital Robust, Digital Fast, Analog and Analog Classic. Start a fresh listening session for each transmission.
 
 **Digital 4-FSK** is the default. Under **Settings**, tap **Symbol duration** to choose from 1.25, 1.5 (default), 1.75 and 2 ms. Longer symbols increase playback time. The preview shows a range from confirmed delivery to full backup playback. Both include the warm-up and repair blocks. Detailed photos can exceed a minute.
 
@@ -40,13 +40,13 @@ The new mode uses the 2–5 kHz signal from the speed test. Each 96-byte packet 
 
 ### Quiet mode
 
-Install v0.15 on both phones. Select **Send → Settings → Mode → Digital · 4-FSK**, then **Frequency → Quiet**. Standard uses 2–5 kHz by default. Quiet uses 18–21 kHz for the warm-up, synchronization, image blocks, repair blocks, backup and confirmation exchange. The receiver detects both band and symbol duration. Start with 1.5 ms. The estimated time and image quality are the same for either band.
+Install v0.16 on both phones. Select **Send → Settings → Mode → Digital · 4-FSK**, then **Frequency → Quiet**. Standard uses 2–5 kHz by default. Quiet uses 18–21 kHz for the warm-up, synchronization, image blocks, repair blocks, backup and confirmation exchange. The receiver detects both band and symbol duration. Start with 1.5 ms. The estimated time and image quality are the same for either band.
 
 Use low speaker volume on both phones and keep them away from ears. Quiet can still be audible. The app uses the high band calibration level and leaves device volume unchanged. If confirmation fails, the backup stays in the selected band. Test in both directions because the return path can differ.
 
 ### Two-way confirmation
 
-Install v0.15 on both phones and use the built-in speakers at low media volume. Allow microphone access on the sender for the reply. If permission is denied the sender plays the full one-way transmission. Start listening on the receiver before sending.
+Install v0.16 on both phones and use the built-in speakers at low media volume. Allow microphone access on the sender for the reply. If permission is denied the sender plays the full one-way transmission. Start listening on the receiver before sending.
 
 After the last strip and its repair block, the sender asks for confirmation and listens for two seconds. Only a receiver with all strips decoded and a matching image identifier answers. It sends two short copies of the same reply, each carrying a reply code and the image CRC. The receiver reports **Reply played** once playback finishes. It then stops listening. Only the sender can tell whether the reply arrived. The sender shows **Image confirmed · Backup skipped** if it hears the matching reply. This checks delivery without authenticating a particular device.
 
@@ -54,7 +54,7 @@ If the reply is missing or damaged, the sender plays the backup header. A missed
 
 ### Test the return path
 
-Open **Receive → Start listening** on one phone. On the sender use **Digital · 4-FSK** and select **Send → Test tools → Test reply**. This takes a few seconds and uses the selected frequency and timing without transmitting a photo. Both phones need v0.15. Repeat in Standard and Quiet with the phones in the same positions.
+Open **Receive → Start listening** on one phone. On the sender use **Digital · 4-FSK** and select **Send → Test tools → Test reply**. This takes a few seconds and uses the selected frequency and timing without transmitting a photo. Both phones need v0.16. Repeat in Standard and Quiet with the phones in the same positions.
 
 - **Reply received** means the sender decoded a matching reply.
 - **No reply tone detected** means the sender found no recognizable reply marker. Check the receiving phone’s media output and try reversing the phones.
@@ -73,8 +73,21 @@ Open **Receive → Start listening** on one phone. On the sender use **Digital �
 
 All digital modes use JPEG quality 85 and 16-row strips. Fast uses 48 kHz differential QPSK. A convolutional code corrects some bit errors. CRC-32 rejects corrupted packets. A second copy of the shared JPEG bytes at the end lets the decoder recover if it missed the first header. Missing strips remain blank. There is no automatic retransmission. Android JPEG output varies by device. The earlier desktop lab uses a different packet format.
 
-## Analog fallback
-Choose Analog in Send → Settings → Mode to switch to the v0.4 two-pass format. The first pass duplicates even rows. The second replaces them with odd rows. A received row can still contain color noise. The v0.5 receiver also understands v0.3 analog scans.
+## Analog scans
+Install v0.16 on both phones and choose **Send → Settings → Mode → Analog**. Start with **Balanced**. The receiver automatically detects the speed and frequency. Choose Standard or Quiet under Frequency. Use low volume and keep the speakers away from ears. Analog scans are one-way.
+
+| Scan speed | Time per sample | 128 × 80 playback |
+| --- | --- | --- |
+| Fast | 1 ms | 31 s |
+| Balanced | 1.25 ms | 36 s |
+| Fine | 1.5 ms | 41 s |
+| Analog Classic | 1.75 ms | 51 s |
+
+Times include playback padding, rounded up. The saving varies with image dimensions. A short 4-FSK header protects each row address and image dimensions. Brightness and color still travel as continuously varying tones. The decoder checks the timing chirp for a distinct echo before applying correction. Room reflections and phone hardware can affect quality.
+
+The first pass sends even rows and estimates the lines between them from neighboring rows. The second pass replaces those estimates with received odd rows. Only actual received rows count toward completion. If the final row is missing, tap Stop to keep the partial image.
+
+**Analog · Classic** sends the original audible waveform for older receivers. It uses a fixed speed and frequency.
 
 ## Build
 
@@ -84,10 +97,11 @@ The supplied APK was built using build.ps1 in the original workspace with the ad
 ## PC tests
 From the source folder with Kotlin and Java 17 installed, run the following commands.
 
-    kotlinc src/Scan.kt src/InputMonitor.kt src/Digital.kt src/Modem.kt src/Tones.kt src/Trellis.kt src/Robust.kt src/Fsk.kt src/Receipt.kt src/Wave.kt src/Calibration.kt src/EightFsk.kt test -include-runtime -d checks.jar
+    kotlinc src/Analog.kt src/Scan.kt src/InputMonitor.kt src/Digital.kt src/Modem.kt src/Tones.kt src/Trellis.kt src/Robust.kt src/Fsk.kt src/Receipt.kt src/Wave.kt src/Calibration.kt src/EightFsk.kt test -include-runtime -d checks.jar
     java -cp checks.jar acoup.ReceiptTestKt
     java -cp checks.jar acoup.CalibrationTestKt
     java -cp checks.jar acoup.ScanTestKt
+    java -cp checks.jar acoup.AnalogTestKt
     java -cp checks.jar acoup.DigitalTestKt sample.png fast.wav robust.wav
     java -cp checks.jar acoup.BurstTestKt
     java -cp checks.jar acoup.RangeTestKt
@@ -98,7 +112,7 @@ DigitalTest uses desktop JPEG encoding and verifies the same modem and packet as
 ## Roadmap
 
 - Validate Quiet mode and its return channel on more phone pairs.
-- Improve analog image quality and speed.
+- Compare analog speeds and echo correction on physical phones.
 - Test automatic calibration before each transfer.
 - Add optional two-way cleanup for missing digital strips and assess noisy analog rows separately.
 - Improve compression, then refine the interface, performance and battery use.

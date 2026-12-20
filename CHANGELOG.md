@@ -4,6 +4,7 @@ Versions through v0.7.1 were recovered from release archives. Their Git dates re
 
 | Tag | Changes |
 | --- | --- |
+| v0.16 | New Analog mode with Fast, Balanced and Fine scan speeds, optional Quiet transmission, echo correction and interpolated first-pass previews. Analog Classic preserves the previous signal. |
 | v0.15 | Added a short two-phone reply test, repeated confirmations, a longer listening window and clearer results for missed replies. |
 | v0.14 | Optional Quiet mode for 4-FSK uses 18–21 kHz for image data and confirmations. The receiver detects the band automatically. Standard stays the default. |
 | v0.13 | Added high band calibration with 10–22 kHz tone levels and 50 packets across five bands. Image transmission is unchanged. |

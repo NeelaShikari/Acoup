@@ -64,6 +64,12 @@ adb shell input swipe 400 400 400 1000 350
 sleep 1
 adb shell uiautomator dump /sdcard/acoup.xml
 adb shell cat /sdcard/acoup.xml > "$RUNNER_TEMP/screen.xml"
+tap 'Mode ·'
+tap Analog
+grep -q 'Scan speed .*Balanced' "$RUNNER_TEMP/screen.xml"
+tap 'Scan speed'
+tap 'Fast ·'
+grep -q 'Scan speed .*Fast' "$RUNNER_TEMP/screen.xml"
 tap Receive
 grep -q 'Start listening' "$RUNNER_TEMP/screen.xml"
 tap Calibrate

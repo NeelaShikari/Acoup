@@ -20,14 +20,17 @@ class Main : Activity() {
     private var source: Bitmap? = null
     private var detailed = false
     private enum class Engine(val title: String) {
-        FSK("Digital · 4-FSK"), ROBUST("Digital · Robust"), FAST("Digital · Fast"), ANALOG("Analog · Two passes")
+        FSK("Digital · 4-FSK"), ROBUST("Digital · Robust"), FAST("Digital · Fast"), ANALOG("Analog"),
+        CLASSIC("Analog · Classic")
     }
     private var selected = Engine.FSK
     private var band = Fsk.Band.STANDARD
     private lateinit var frequency: Button
+    private var scanSpeed = Analog.Speed.BALANCED
     private var timing = Fsk.Timing.MS150
     private lateinit var durationButton: Button
-    private val digital get() = selected != Engine.ANALOG
+    private val digital get() = selected!=Engine.ANALOG && selected!=Engine.CLASSIC
+    private val adjustable get() = selected==Engine.FSK || selected==Engine.ANALOG
     private var transfer: Digital.Transfer? = null
     private var encoded: Digital.Frame? = null
     private lateinit var settings: Button
@@ -112,7 +115,7 @@ class Main : Activity() {
         calibrate.setPadding(dp(14),0,dp(14),0)
         heading.addView(calibrate, LinearLayout.LayoutParams(-2, -1))
         add(heading, 50, 0)
-        add(label("Images over sound   ·   v0.15", 12f).apply { setTextColor(mint) }, 24, 0)
+        add(label("Images over sound   ·   v0.16", 12f).apply { setTextColor(mint) }, 24, 0)
         val tabs = LinearLayout(this)
         sendTab = button("Send") { sending = true; expanded = false; showTools = false; refresh() }
         receiveTab = button("Receive") { sending = false; expanded = false; showTools = false; refresh() }
@@ -192,6 +195,14 @@ class Main : Activity() {
             }
         }
         durationButton = button("") {
+            if (selected==Engine.ANALOG) {
+                val speeds = Analog.Speed.values()
+                options("Scan speed",speeds.map { "${it.title} · ${it.cell/48.0} ms" },scanSpeed.ordinal) {
+                    scanSpeed = speeds[it]
+                    refresh()
+                }
+                return@button
+            }
             val choices = Fsk.Timing.values()
             options("Symbol duration",listOf("1.25 ms · Fastest","1.5 ms · Default","1.75 ms","2 ms · Slowest"),timing.ordinal) {
                 timing = choices[it]
@@ -260,18 +271,23 @@ class Main : Activity() {
         signal.visibility = View.GONE
         bar.visibility = View.GONE
         settings.visibility = View.VISIBLE
-        val speed = if (selected==Engine.FSK) " · ${band.title} · ${timing.label}" else ""
+        val speed = when (selected) {
+            Engine.FSK -> " · ${band.title} · ${timing.label}"
+            Engine.ANALOG -> " · ${band.title} · ${scanSpeed.title}"
+            else -> ""
+        }
         val summary = if (sending) "${selected.title}$speed" else "Microphone · ${mode.title}"
         settings.text = (if (expanded) "Hide settings  ▴" else "Settings  ▾") + "\n" + summary
         tools.visibility = if (sending) View.VISIBLE else View.GONE
         tools.text = if (showTools) "Hide test tools  ▴" else "Test tools  ▾"
         engine.visibility = if (expanded && sending) View.VISIBLE else View.GONE
         engine.text = "Mode · ${selected.title}   ›"
-        durationButton.visibility = if (expanded && sending && selected==Engine.FSK) View.VISIBLE else View.GONE
+        durationButton.visibility = if (expanded && sending && adjustable) View.VISIBLE else View.GONE
         frequency.visibility = durationButton.visibility
         frequency.text = "Frequency · ${band.title}   ›"
-        durationButton.text = "Symbol duration · ${timing.label}   ›"
-        transfer = encoded?.let {
+        durationButton.text = if (selected==Engine.ANALOG) "Scan speed · ${scanSpeed.title}   ›"
+            else "Symbol duration · ${timing.label}   ›"
+        transfer = if (!digital) null else encoded?.let {
             Digital.Transfer(it, selected==Engine.ROBUST, timing.takeIf { selected==Engine.FSK },band)
         }
         replyTest.visibility = if (showTools && sending && selected==Engine.FSK) View.VISIBLE else View.GONE
@@ -286,7 +302,8 @@ class Main : Activity() {
             val size = Scan.Size(it.width, it.height)
             val name = if (detailed) "Detail" else "Standard"
             val duration = when {
-                !digital -> size.seconds.toString()
+                selected==Engine.ANALOG -> Analog.seconds(size,scanSpeed).toString()
+                selected==Engine.CLASSIC -> size.seconds.toString()
                 selected==Engine.FSK -> transfer?.let { "${it.confirmedSeconds}–${it.seconds+3}" }
                 else -> transfer?.seconds?.toString()
             }
@@ -310,7 +327,7 @@ class Main : Activity() {
         action.text = when {
             !sending -> "Start listening"
             picture == null -> "Choose image"
-            selected==Engine.FSK && band==Fsk.Band.QUIET -> "Send in Quiet mode"
+            adjustable && band==Fsk.Band.QUIET -> "Send in Quiet mode"
             else -> "Send with sound"
         }
         secondary.visibility = if (bitmap == null) View.GONE else View.VISIBLE
@@ -318,10 +335,11 @@ class Main : Activity() {
         secondary.text = if (sending) "Change image" else "Save PNG"
         status.text = message ?: when {
             !sending -> "Start listening first. A short sound confirms a complete 4-FSK image."
-            selected==Engine.FSK && band==Fsk.Band.QUIET ->
+            adjustable && band==Fsk.Band.QUIET ->
                 "Quiet · 18–21 kHz. Lower the volume and keep both phones away from your ears. Still hear it? You’re pretty special!"
             showTools && selected==Engine.FSK -> "Start listening on the other phone, then tap Test reply. No photo needed."
             picture == null -> "Choose a photo to preview it and see how long sending will take."
+            selected==Engine.ANALOG -> "Start listening first. The first pass previews the image. The second fills in the remaining rows."
             selected==Engine.FSK -> "Start listening on the other phone first. A reply shortens the transfer."
             else -> "Use the phone speaker at moderate volume. Start the receiver first."
         }
@@ -469,7 +487,7 @@ class Main : Activity() {
         runJob("Sending…") { id ->
             val pixels = IntArray(size.width * size.height)
             bitmap.getPixels(pixels, 0, size.width, 0, 0, size.width, size.height)
-            Audio.send(size, pixels, { generation == id }) { count ->
+            Audio.send(size,pixels,scanSpeed.takeIf { selected==Engine.ANALOG },band,{ generation==id }) { count ->
                 post(id) {
                     bar.progress = count
                     status.text = "Sending   •   Pass ${if (count <= size.height/2) 1 else 2} of 2   •   $count / ${size.height}"
@@ -584,7 +602,20 @@ class Main : Activity() {
                     if (!seen[y]) count++
                     seen[y] = true
                     image.setPixels(pixels, 0, width, 0, y, width, 1)
-                    if (y % 2 == 0 && !seen[y+1]) image.setPixels(pixels, 0, width, 0, y+1, width, 1)
+                    if (y%2==0) {
+                        // Refine the temporary row between its two neighbors until pass two arrives.
+                        if (y>=2 && seen[y-2] && !seen[y-1]) {
+                            val middle = IntArray(width)
+                            image.getPixels(middle,0,width,0,y-2,width,1)
+                            for (x in middle.indices) {
+                                val a = middle[x]
+                                val b = pixels[x]
+                                middle[x] = (a and b) + (((a xor b) and 0x00fefefe) ushr 1)
+                            }
+                            image.setPixels(middle,0,width,0,y-1,width,1)
+                        }
+                        if (!seen[y+1]) image.setPixels(pixels,0,width,0,y+1,width,1)
+                    }
                     received = image
                     preview.setImageBitmap(image)
                     preview.invalidate()
