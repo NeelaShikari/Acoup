@@ -60,3 +60,6 @@ grep -q 'Start receiver' "$RUNNER_TEMP/screen.xml"
 grep -q 'Play speed test' "$RUNNER_TEMP/screen.xml"
 grep -q 'Play quick test' "$RUNNER_TEMP/screen.xml"
 echo "Calibration screen opened."
+tap 'Play high band test'
+grep -q 'Disconnect headphones' "$RUNNER_TEMP/screen.xml"
+adb shell input keyevent 4

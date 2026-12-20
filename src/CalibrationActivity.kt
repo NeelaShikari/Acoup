@@ -7,6 +7,7 @@ import android.content.ClipboardManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioFormat
 import android.os.Bundle
@@ -28,11 +29,23 @@ class CalibrationActivity : Activity() {
     private lateinit var report: TextView
     private lateinit var listen: Button
     private lateinit var speed: Button
+    private lateinit var high: Button
     private lateinit var quick: Button
     private lateinit var copy: Button
     private lateinit var progress: ProgressBar
     private val mode by lazy {
         Audio.Mode.values().getOrNull(intent.getIntExtra("mic",-1)) ?: Audio.Mode.MIC
+    }
+    private val support by lazy {
+        val audio = getSystemService(AudioManager::class.java)
+        fun flag(key: String) = when (audio.getProperty(key)) {
+            "true" -> "yes"
+            "false" -> "no"
+            else -> "unknown"
+        }
+        val mic = flag(AudioManager.PROPERTY_SUPPORT_MIC_NEAR_ULTRASOUND)
+        val speaker = flag(AudioManager.PROPERTY_SUPPORT_SPEAKER_NEAR_ULTRASOUND)
+        "18–21 kHz · Mic $mic · Speaker $speaker"
     }
     private fun dp(n: Int) = (n*resources.displayMetrics.density).toInt()
 
@@ -69,8 +82,8 @@ class CalibrationActivity : Activity() {
             setOnClickListener { finish() }
         }
         label("Sound calibration",27f)
-        label("Speed · 4-FSK vs 8-FSK   /   Quick · FSK vs DQPSK",14f,mint)
-        label("Start the receiver first. Play either test on the other phone at moderate volume. Keep both phones still.",15f)
+        label(support,14f,mint)
+        label("Start the receiver first. Play a test on the other phone at low volume. Keep both phones still.",15f)
         label("Mic · ${mode.title}   /   Audio stays in memory",13f,mint)
         listen = button("Start receiver",true) {
             when {
@@ -81,6 +94,14 @@ class CalibrationActivity : Activity() {
         }
         speed = button("Play speed test · ${Calibration.seconds(Test.SPEED)} s") { send(Test.SPEED) }
         quick = button("Play quick test · ${Calibration.seconds(Test.QUICK)} s") { send(Test.QUICK) }
+        high = button("Play high band test · ${Calibration.seconds(Test.HIGH)} s") {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("High band test")
+                .setMessage("Use the phone speaker at low volume, away from ears. Disconnect headphones. Some tones may be hard to hear. Keep the volume low throughout and stop if uncomfortable.")
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton("Play test") { _,_ -> send(Test.HIGH) }
+                .show()
+        }
         progress = ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             add(this)
@@ -115,6 +136,7 @@ class CalibrationActivity : Activity() {
         listen.text = "Start receiver"
         speed.visibility = View.VISIBLE
         quick.visibility = View.VISIBLE
+        high.visibility = View.VISIBLE
         status.text = message
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
@@ -127,6 +149,7 @@ class CalibrationActivity : Activity() {
         listen.text = "Stop"
         speed.visibility = View.GONE
         quick.visibility = View.GONE
+        high.visibility = View.GONE
         status.text = message
         progress.progress = 0
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -177,7 +200,7 @@ class CalibrationActivity : Activity() {
                     val pct = last
                     post(id) {
                         progress.progress = pct
-                        val name = if (capture.test==Test.SPEED) "Speed" else "Quick"
+                        val name = capture.test?.title
                         status.text = "$name test · $pct%   Keep both phones still."
                     }
                 }
@@ -199,6 +222,17 @@ class CalibrationActivity : Activity() {
 
     private fun summarize(result: Calibration.Report): String {
         if (result.clipped) return "Clipping detected. Lower playback volume and retry."
+        if (result.test==Test.HIGH) {
+            val reference = result.scores.filter { it.profile.khz==2 }.sumOf { it.passed }
+            val top = result.scores.filter { it.profile.khz>8 && it.passed==Calibration.TRIALS }
+                .maxWithOrNull(compareBy<Calibration.Score> { it.profile.khz }.thenBy { it.bytesPerSecond })
+            val summary = when {
+                reference==0 -> "Reference failed. Move closer and retry."
+                top==null -> "No high band passed all five packets."
+                else -> "Highest 5/5 · ${top.profile.label} kHz · ${top.profile.duration} ms"
+            }
+            return "2–5 kHz reference · $reference/10\n$summary"
+        }
         val best = result.scores.maxOf { it.passed }
         if (best==0) return "No complete packets. Try a shorter distance."
         val leaders = result.scores.filter { it.passed==best }
@@ -213,13 +247,14 @@ class CalibrationActivity : Activity() {
     }
 
     private fun formatReport(result: Calibration.Report, summary: String) = buildString {
-        appendLine("Acoup 0.12  ·  ${mode.title} mic")
+        appendLine("Acoup 0.13  ·  ${mode.title} mic")
         appendLine("${result.test}  ·  $summary\n")
+        if (result.test==Test.HIGH) appendLine("Receiver · $support\n")
         appendLine("TONE     LEVEL       RISE")
         for (t in result.tones) {
             appendLine("${t.khz} kHz  ${t.dbfs.toString().padStart(4)} dBFS  ${t.rise.toString().padStart(4)} dB")
         }
-        if (result.test==Test.SPEED) {
+        if (result.test!=Test.QUICK) {
             for (group in result.scores.groupBy { it.profile.bytes to it.profile.label }.values) {
                 val p = group.first().profile
                 appendLine("\n${p.label} kHz · ${p.bytes} B")

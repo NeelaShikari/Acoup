@@ -14,14 +14,16 @@ object Calibration {
     private const val LEAD = 450 * MS
     private const val QUIET = 180 * MS
     private const val GAP = 12 * MS
-    enum class Test { QUICK, SPEED }
+    enum class Test(val title: String, val sweep: IntRange) {
+        QUICK("Quick",1..8), SPEED("Speed",1..8), HIGH("High band",10..22)
+    }
     data class Profile(val tones: Int, val khz: Int, val period: Int, val bytes: Int = BYTES) {
         val fsk get() = tones > 0
         val label get() = if (fsk) "$tones-FSK $khz–${khz+tones-1}" else "DQPSK $khz"
         val duration get() = (period.toDouble()/MS).toString().removeSuffix(".0")
         val symbols = if (tones==8) Trellis.steps(bytes)*2/3 else Trellis.steps(bytes)
         init {
-            require(tones in listOf(0,4,8) && khz+tones-1<=8)
+            require(tones in listOf(0,4,8) && khz>=1 && khz+maxOf(1,tones)-1<=22)
             require(tones!=8 || Trellis.steps(bytes)%3==0)
         }
     }
@@ -33,14 +35,23 @@ object Calibration {
             listOf(60,72,84,96).map { Profile(tones,if (tones==4) 2 else 1,it,bytes) }
         }
     }
+    private val high = listOf(2,14,16,17,18).flatMap { k ->
+        listOf(72,96).map { Profile(4,k,it,96) }
+    }
     private val payloads = listOf(24,96).associateWith { size ->
         List(TRIALS) { Random(850+it).nextBytes(size) }
     }
-    private fun profiles(test: Test) = if (test==Test.SPEED) speed else quick
+    private fun profiles(test: Test) = when (test) {
+        Test.QUICK -> quick
+        Test.SPEED -> speed
+        Test.HIGH -> high
+    }
 
     // Distinct rising and falling chirps mark the sweep and each short packet.
     internal class Marker(ms: Int, private val from: Int, private val to: Int) {
         val length = ms*MS
+        // Near-ultrasound chirps need full-rate correlation to avoid folding into lower bands.
+        private val stride = if (maxOf(from,to)>6000) 1 else 4
         private fun phase(i: Int) = 2*PI*i/RATE*(from + (to-from)*i/(2.0*length))
         private val re = DoubleArray(length) { cos(phase(it)) }
         private val im = DoubleArray(length) { sin(phase(it)) }
@@ -53,13 +64,13 @@ object Calibration {
                 var x = 0.0
                 var y = 0.0
                 var energy = 1.0
-                for (i in 0 until length step 4) {
+                for (i in 0 until length step stride) {
                     val sample = input[at+i].toDouble()
                     x += sample*re[i]
                     y += sample*im[i]
                     energy += sample*sample
                 }
-                val score = 8*(x*x+y*y)/(energy*length)
+                val score = 2*stride*(x*x+y*y)/(energy*length)
                 if (score>best) {
                     found = at
                     best = score
@@ -73,32 +84,52 @@ object Calibration {
 
     private val start = Marker(80,1400,4400)
     private val speedStart = Marker(80,850,5600)
+    private val highStart = Marker(80,5100,1650)
+    private val highMarkers = high.filter { it.khz>8 }.associate {
+        it.khz to Marker(24,(it.khz+3)*1000,it.khz*1000)
+    }
+    private fun marker(p: Profile) = highMarkers[p.khz] ?: sync
     internal val sync = Marker(24,4400,1400)
     private val sweepAt = start.length+QUIET
-    private val packetsAt = sweepAt+8*SLOT
+    private fun packetsAt(test: Test) = sweepAt+test.sweep.count()*SLOT
     internal fun span(p: Profile) = sync.length + GAP + (p.symbols+1)*p.period + GAP
-    private fun length(test: Test) = packetsAt + TRIALS*profiles(test).sumOf(::span) + 200*MS
+    private fun length(test: Test) = packetsAt(test) + TRIALS*profiles(test).sumOf(::span) + 200*MS
     fun seconds(test: Test) = ceil((length(test)+LEAD).toDouble()/RATE).toInt()
 
-    private val cosine = Array(9) { k -> DoubleArray(96) { cos(2*PI*k*it/MS) } }
-    private val sine = Array(9) { k -> DoubleArray(96) { sin(2*PI*k*it/MS) } }
+    private val cosine = Array(23) { k -> DoubleArray(96) { cos(2*PI*k*it/MS) } }
+    private val sine = Array(23) { k -> DoubleArray(96) { sin(2*PI*k*it/MS) } }
 
     fun signal(test: Test = Test.QUICK): ShortArray {
         val pcm = ShortArray(LEAD+length(test))
-        val marker = if (test==Test.SPEED) speedStart else start
+        val marker = when (test) {
+            Test.QUICK -> start
+            Test.SPEED -> speedStart
+            Test.HIGH -> highStart
+        }
         marker.pcm.copyInto(pcm,LEAD)
-        for (k in 1..8) {
-            val at = LEAD+sweepAt+(k-1)*SLOT
+        for ((index,k) in test.sweep.withIndex()) {
+            val at = LEAD+sweepAt+index*SLOT
             for (i in 0 until SLOT-GAP) {
                 val envelope = minOf(1.0,i/240.0,(SLOT-GAP-i)/240.0)
                 pcm[at+i] = (14000*envelope*sine[k][i%MS]).roundToInt().toShort()
             }
         }
-        var at = LEAD+packetsAt
+        var at = LEAD+packetsAt(test)
         for (p in profiles(test)) for (payload in payloads.getValue(p.bytes)) {
             writePacket(pcm,at,p,payload)
+            if (test==Test.HIGH) {
+                // Soften starts and stops without changing the timing or data symbols.
+                fun fade(pos: Int, i: Int) { pcm[pos] = (pcm[pos]*i/MS).toShort() }
+                for (i in 0 until MS) {
+                    fade(at+i,i)
+                    fade(at+sync.length-1-i,i)
+                    fade(at+sync.length+GAP+i,i)
+                    fade(at+span(p)-GAP-1-i,i)
+                }
+            }
             at += span(p)
         }
+        if (test==Test.HIGH) for (i in pcm.indices) pcm[i] = (pcm[i]/3).toShort()
         return pcm
     }
 
@@ -110,7 +141,7 @@ object Calibration {
 
     /** Locate the sweep once. Keep just the test interval in RAM, including a drift margin. */
     class Capture {
-        private val pcm = ShortArray(maxOf(length(Test.SPEED),length(Test.QUICK))+8192)
+        private val pcm = ShortArray(Test.values().maxOf(::length)+8192)
         var test: Test? = null
             private set
         private var required = 0
@@ -126,9 +157,18 @@ object Calibration {
             if (!locked && end>=start.length+96) {
                 val last = end-start.length
                 val speedAt = speedStart.find(pcm,0,last)
-                val found = if (speedAt>=0) speedAt else start.find(pcm,0,last)
+                val quickAt = if (speedAt<0) start.find(pcm,0,last) else -1
+                val found = when {
+                    speedAt>=0 -> speedAt
+                    quickAt>=0 -> quickAt
+                    else -> highStart.find(pcm,0,last)
+                }
                 if (found>=0) {
-                    val detected = if (speedAt>=0) Test.SPEED else Test.QUICK
+                    val detected = when {
+                        speedAt>=0 -> Test.SPEED
+                        quickAt>=0 -> Test.QUICK
+                        else -> Test.HIGH
+                    }
                     test = detected
                     required = length(detected)
                 }
@@ -158,21 +198,21 @@ object Calibration {
 
         fun report(): Report {
             check(locked && end>=required)
-            val tones = (1..8).map { k ->
-                val power = level(sweepAt+(k-1)*SLOT+50*MS,k)
+            val detected = checkNotNull(test)
+            val tones = detected.sweep.mapIndexed { index,k ->
+                val power = level(sweepAt+index*SLOT+50*MS,k)
                 val floor = level(start.length+50*MS,k)
                 Tone(k,(10*log10(power/1073741824)).roundToInt(),(10*log10(power/floor)).roundToInt())
             }
-            var at = packetsAt
+            var at = packetsAt(detected)
             var drift = 0
-            val detected = checkNotNull(test)
             val scores = profiles(detected).map { p ->
                 var passed = 0
                 var missed = 0
                 var errors = 0
                 for (payload in payloads.getValue(p.bytes)) {
                     val predicted = at+drift
-                    val mark = sync.find(pcm,predicted-6*MS,predicted+6*MS)
+                    val mark = marker(p).find(pcm,predicted-6*MS,predicted+6*MS)
                     if (mark<0 || mark+span(p)>end) missed++ else {
                         drift = (mark-at).coerceIn(-100*MS,100*MS)
                         val result = demodulate(pcm,mark,p)
@@ -192,7 +232,7 @@ object Calibration {
 
     internal fun writePacket(pcm: ShortArray, at: Int, p: Profile, payload: ByteArray) {
         require(payload.size==p.bytes)
-        sync.pcm.copyInto(pcm,at)
+        marker(p).pcm.copyInto(pcm,at)
         var cursor = at+sync.length+GAP
         val pairs = Trellis.encode(payload)
         val turns = if (p.tones==8) EightFsk.pack(pairs) else pairs

@@ -110,7 +110,7 @@ class Main : Activity() {
         calibrate.setPadding(dp(14),0,dp(14),0)
         heading.addView(calibrate, LinearLayout.LayoutParams(-2, -1))
         add(heading, 50, 0)
-        add(label("Images over sound   ·   v0.12", 12f).apply { setTextColor(mint) }, 24, 0)
+        add(label("Images over sound   ·   v0.13", 12f).apply { setTextColor(mint) }, 24, 0)
         val tabs = LinearLayout(this)
         sendTab = button("Send") { sending = true; expanded = false; showTools = false; refresh() }
         receiveTab = button("Receive") { sending = false; expanded = false; showTools = false; refresh() }
