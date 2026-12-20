@@ -48,6 +48,7 @@ object Audio {
                 join.accept(it)
             }
             val chunk = ShortArray(2048)
+            var calibration: String? = null
             var samples = 0
             val monitor = InputMonitor()
             while (active()) {
@@ -59,6 +60,21 @@ object Audio {
                 }
                 if (!analog && scan.band==null) {
                     if (!robust && (fsk.timing!=null || assembler.packets==0)) fsk.feed(chunk,count)
+                    val advice = fsk.takeAdvice()
+                    if (advice!=null && active()) {
+                        calibration = "Auto · Suggested ${advice.timing.label}"
+                        meter(monitor.read(),calibration,"Mic")
+                        recorder.stop()
+                        try {
+                            playReply(advice.key,advice.band,active)
+                        } catch (e: RuntimeException) {
+                            android.util.Log.w("Acoup","Speed reply failed",e)
+                        }
+                        if (!active()) return Reply.NONE
+                        recorder.startRecording()
+                        check(recorder.recordingState==AudioRecord.RECORDSTATE_RECORDING)
+                        continue
+                    }
                     if (fsk.timing==null) {
                         if (!robust) digital.feed(chunk,count)
                         if (robust || assembler.packets==0) tones.feed(chunk,count)
@@ -91,6 +107,7 @@ object Audio {
                     val stats = when {
                         scan.band!=null -> "Analog · ${scan.band?.title} · ${scan.speed?.title}"
                         fsk.timing!=null -> "4-FSK ${fsk.band?.title} ${fsk.timing?.label} · Valid ${fsk.valid} · Failed ${fsk.failed}"
+                        calibration!=null -> calibration
                         robust || tones.syncs > 0 && !analog && digital.syncs == 0 ->
                             "Valid ${tones.valid} · Failed ${tones.failed}" + if (tones.pending) " · Reading…" else " · Robust"
                         else -> "Analog ${decoder.syncCount} · Fast ${digital.syncs} · Valid ${assembler.packets}"
@@ -106,15 +123,19 @@ object Audio {
         val key = replyId ?: return Reply.NONE
         if (!active()) return Reply.NONE
         return try {
-            playback(active,padded=false) { play ->
-                play(ShortArray(Receipt.BEFORE_REPLY))
-                play(Receipt.replyBurst(key,replyBand))
-                play(ShortArray(2400))
-            }
+            playReply(key,replyBand,active)
             if (active()) Reply.PLAYED else Reply.NONE
         } catch (e: RuntimeException) {
             android.util.Log.w("Acoup","Could not play confirmation",e)
             Reply.FAILED
+        }
+    }
+
+    private fun playReply(key: ByteArray, band: Fsk.Band, active: () -> Boolean) {
+        playback(active,padded=false) { play ->
+            play(ShortArray(Receipt.BEFORE_REPLY))
+            play(Receipt.replyBurst(key,band))
+            play(ShortArray(2400))
         }
     }
 
@@ -131,22 +152,60 @@ object Audio {
         return false
     }
 
-    private fun confirmation(image: ByteArray, band: Fsk.Band, active: () -> Boolean): Delivery {
+    fun negotiate(band: Fsk.Band, active: () -> Boolean): Fsk.Timing? {
+        val token = kotlin.random.Random.nextBytes(3)
+        val answers = Adaptive.Answers(token,band)
+        playback(active) { play -> play(Adaptive.signal(band,token)) }
+        if (!active()) return null
+        val start = android.os.SystemClock.elapsedRealtime()
+        val choice = try {
+            recordReply { recorder ->
+                val chunk = ShortArray(2048)
+                var remaining = Receipt.LISTEN
+                var found: Fsk.Timing? = null
+                while (active() && remaining>0 && found==null) {
+                    val n = recorder.read(chunk,0,minOf(chunk.size,remaining))
+                    if (n<=0) break
+                    found = answers.feed(chunk,n)
+                    remaining -= n
+                }
+                found
+            }
+        } catch (e: RuntimeException) {
+            android.util.Log.w("Acoup","Auto speed unavailable",e)
+            null
+        }
+        if (choice==null) waitForReplyWindow(start,active)
+        return choice
+    }
+
+    private fun waitForReplyWindow(start: Long, active: () -> Boolean) {
+        while (active() && android.os.SystemClock.elapsedRealtime()-start<Receipt.LISTEN/48) {
+            Thread.sleep(20)
+        }
+    }
+
+    private fun <T> recordReply(read: (AudioRecord) -> T): T {
         val recorder = AudioRecord(Mode.MIC.source,Scan.RATE,AudioFormat.CHANNEL_IN_MONO,PCM,Scan.RATE)
         try {
             recorder.startRecording()
             check(recorder.recordingState==AudioRecord.RECORDSTATE_RECORDING)
+            return read(recorder)
+        } finally {
+            recorder.release()
+        }
+    }
+
+    private fun confirmation(image: ByteArray, band: Fsk.Band, active: () -> Boolean) =
+        recordReply { recorder ->
             val detector = Receipt.Detector(image,true,band)
-            return when {
+            when {
                 awaitSignal(recorder,detector,Receipt.LISTEN,active) -> Delivery.CONFIRMED
                 detector.heardMarker -> Delivery.UNREADABLE
                 !detector.hasSamples -> Delivery.SILENT
                 else -> Delivery.MISSED
             }
-        } finally {
-            recorder.release()
         }
-    }
 
     enum class Delivery(val note: String) {
         ONE_WAY("One-way"), CONFIRMED("Reply received"),
@@ -181,10 +240,7 @@ object Audio {
         }
         if (received==Delivery.CONFIRMED || frame.isProbe) return Result(received,gaps)
 
-        // Even if microphone access fails, keep the reply window clear before resuming.
-        while (active() && android.os.SystemClock.elapsedRealtime()-start<Receipt.LISTEN/48) {
-            Thread.sleep(20)
-        }
+        waitForReplyWindow(start,active)
         if (!active()) return Result(Delivery.ONE_WAY,gaps)
         val extra = playback(active) { play ->
             frame.emitRange(frame.backupAt,frame.count,active,play,progress)

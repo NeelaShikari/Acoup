@@ -55,6 +55,10 @@ grep -q 'Symbol duration .*1.5 ms' "$RUNNER_TEMP/screen.xml"
 tap 'Symbol duration'
 tap '1.75 ms'
 grep -q 'Symbol duration .*1.75 ms' "$RUNNER_TEMP/screen.xml"
+tap 'Symbol duration'
+tap 'Auto · Fallback'
+grep -q 'Symbol duration .*Auto' "$RUNNER_TEMP/screen.xml"
+grep -q 'it uses 1.75 ms' "$RUNNER_TEMP/screen.xml"
 grep -q 'Frequency .*Standard' "$RUNNER_TEMP/screen.xml"
 tap Frequency
 tap Quiet

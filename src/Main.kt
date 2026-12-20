@@ -28,6 +28,8 @@ class Main : Activity() {
     private lateinit var frequency: Button
     private var scanSpeed = Analog.Speed.BALANCED
     private var timing = Fsk.Timing.MS150
+    private var autoSpeed = false
+    private val timingTitle get() = if (autoSpeed) "Auto" else timing.label
     private lateinit var durationButton: Button
     private val digital get() = selected!=Engine.ANALOG && selected!=Engine.CLASSIC
     private val adjustable get() = selected==Engine.FSK || selected==Engine.ANALOG
@@ -115,7 +117,7 @@ class Main : Activity() {
         calibrate.setPadding(dp(14),0,dp(14),0)
         heading.addView(calibrate, LinearLayout.LayoutParams(-2, -1))
         add(heading, 50, 0)
-        add(label("Images over sound   ·   v0.16", 12f).apply { setTextColor(mint) }, 24, 0)
+        add(label("Images over sound   ·   v0.17", 12f).apply { setTextColor(mint) }, 24, 0)
         val tabs = LinearLayout(this)
         sendTab = button("Send") { sending = true; expanded = false; showTools = false; refresh() }
         receiveTab = button("Receive") { sending = false; expanded = false; showTools = false; refresh() }
@@ -204,8 +206,11 @@ class Main : Activity() {
                 return@button
             }
             val choices = Fsk.Timing.values()
-            options("Symbol duration",listOf("1.25 ms · Fastest","1.5 ms · Default","1.75 ms","2 ms · Slowest"),timing.ordinal) {
-                timing = choices[it]
+            val labels = listOf("1.25 ms · Fastest","1.5 ms · Default","1.75 ms","2 ms · Slowest",
+                "Auto · Fallback ${timing.label}")
+            options("Symbol duration",labels,if (autoSpeed) choices.size else timing.ordinal) {
+                autoSpeed = it==choices.size
+                if (!autoSpeed) timing = choices[it]
                 refresh()
             }
         }
@@ -272,7 +277,7 @@ class Main : Activity() {
         bar.visibility = View.GONE
         settings.visibility = View.VISIBLE
         val speed = when (selected) {
-            Engine.FSK -> " · ${band.title} · ${timing.label}"
+            Engine.FSK -> " · ${band.title} · $timingTitle"
             Engine.ANALOG -> " · ${band.title} · ${scanSpeed.title}"
             else -> ""
         }
@@ -286,7 +291,7 @@ class Main : Activity() {
         frequency.visibility = durationButton.visibility
         frequency.text = "Frequency · ${band.title}   ›"
         durationButton.text = if (selected==Engine.ANALOG) "Scan speed · ${scanSpeed.title}   ›"
-            else "Symbol duration · ${timing.label}   ›"
+            else "Symbol duration · $timingTitle   ›"
         transfer = if (!digital) null else encoded?.let {
             Digital.Transfer(it, selected==Engine.ROBUST, timing.takeIf { selected==Engine.FSK },band)
         }
@@ -304,6 +309,7 @@ class Main : Activity() {
             val duration = when {
                 selected==Engine.ANALOG -> Analog.seconds(size,scanSpeed).toString()
                 selected==Engine.CLASSIC -> size.seconds.toString()
+                selected==Engine.FSK && autoSpeed -> transfer?.autoRange()
                 selected==Engine.FSK -> transfer?.let { "${it.confirmedSeconds}–${it.seconds+3}" }
                 else -> transfer?.seconds?.toString()
             }
@@ -338,6 +344,7 @@ class Main : Activity() {
             adjustable && band==Fsk.Band.QUIET ->
                 "Quiet · 18–21 kHz. Lower the volume and keep both phones away from your ears. Still hear it? You’re pretty special!"
             showTools && selected==Engine.FSK -> "Start listening on the other phone, then tap Test reply. No photo needed."
+            selected==Engine.FSK && autoSpeed -> "Auto checks the link before sending. If there’s no reply, it uses ${timing.label}."
             picture == null -> "Choose a photo to preview it and see how long sending will take."
             selected==Engine.ANALOG -> "Start listening first. The first pass previews the image. The second fills in the remaining rows."
             selected==Engine.FSK -> "Start listening on the other phone first. A reply shortens the transfer."
@@ -453,10 +460,20 @@ class Main : Activity() {
     private fun transmit() {
         val bitmap = picture ?: return
         if (digital) {
-            val frame = transfer ?: return refresh("Choose another photo or switch to Analog.")
-            val request = frame.timing!=null && checkSelfPermission(RECORD_AUDIO)==0
-            bar.max = if (request) frame.backupAt else frame.count
-            runJob(if (frame.intro.isNotEmpty()) "Playing the four-tone warm-up…" else "Sending digital audio…") { id ->
+            val original = transfer ?: return refresh("Choose another photo or switch to Analog.")
+            val request = original.timing!=null && checkSelfPermission(RECORD_AUDIO)==0
+            val calibrateFirst = autoSpeed && request
+            bar.max = if (request) original.backupAt else original.count
+            runJob(if (calibrateFirst) "Auto · Checking four speeds…" else "Sending digital audio…") { id ->
+                val choice = if (calibrateFirst) Audio.negotiate(original.band) { generation==id } else null
+                if (generation!=id) return@runJob
+                val frame = if (choice!=null) original.atTiming(choice) else original
+                val prefix = when {
+                    choice!=null -> "Auto · ${choice.label}"
+                    calibrateFirst -> "Fallback · ${frame.timing?.label}"
+                    else -> "Digital"
+                }
+                if (calibrateFirst) post(id) { status.text = "$prefix · About ${frame.confirmedSeconds}–${frame.seconds+3} s left" }
                 val result = Audio.sendDigital(frame,request,{ generation==id },{
                     post(id) { status.text = "Listening for confirmation…" }
                 }) { n ->
@@ -467,17 +484,18 @@ class Main : Activity() {
                             status.text = "Sending backup · ${bar.progress} of ${bar.max}"
                         } else {
                             bar.progress = n
-                            status.text = "Digital · Packet $n of ${bar.max}"
+                            status.text = "$prefix · Packet $n of ${bar.max}"
                         }
                     }
                 }
                 post(id) {
-                    refresh(when (result.delivery) {
+                    val note = when (result.delivery) {
                         Audio.Delivery.CONFIRMED -> "Image confirmed · Backup skipped"
                         Audio.Delivery.ONE_WAY -> if (frame.timing!=null) "Sent full image and header · Mic permission off"
                             else "Playback finished · Android buffer underruns ${result.gaps}"
                         else -> "${result.delivery.note}. Repeated the image header."
-                    })
+                    }
+                    refresh(if (calibrateFirst) "$prefix\n$note" else note)
                 }
             }
             return
@@ -583,6 +601,7 @@ class Main : Activity() {
                     if (frame == null) status.text = when {
                         peak == 0 -> "No microphone input. Check Android mic access."
                         reading.rise == null -> "Measuring background sound…"
+                        syncs.startsWith("Auto") -> "$syncs · Waiting for image…"
                         syncs.startsWith("4-FSK") -> "Digital · Receiving image header…"
                         else -> "Ready · Start the sender now."
                     }

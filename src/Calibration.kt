@@ -257,7 +257,8 @@ object Calibration {
         }
     }
 
-    internal fun demodulate(pcm: ShortArray, mark: Int, p: Profile): ByteArray {
+    internal fun demodulate(pcm: ShortArray, mark: Int, p: Profile, weights: DoubleArray? = null,
+                            observe: ((Int,DoubleArray) -> Unit)? = null): ByteArray {
         val at = mark+sync.length+GAP
         val decoder = Trellis.Decoder(p.bytes)
         val metric = DoubleArray(maxOf(4,p.tones))
@@ -276,8 +277,9 @@ object Calibration {
                     y -= s*sine[k][j]
                 }
                 if (p.fsk) {
-                    metric[k-p.khz] = x*x+y*y
-                    sum += x*x+y*y
+                    val power = (x*x+y*y)*(weights?.get(k-p.khz) ?: 1.0)
+                    metric[k-p.khz] = power
+                    sum += power
                 } else {
                     metric[0] = lastX*x+lastY*y
                     metric[1] = lastX*y-lastY*x
@@ -289,6 +291,7 @@ object Calibration {
             }
             if (p.fsk) for (k in metric.indices) metric[k] /= sum
             if (t>=0) {
+                observe?.invoke(t,metric)
                 if (eight!=null) eight.push(t,metric) else decoder.push(t,metric)
             }
         }

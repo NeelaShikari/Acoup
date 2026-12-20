@@ -29,7 +29,7 @@ object Digital {
         if (id==PROBE && data.size==META && data.copyOf(4).contentEquals(probeTag))
             data.copyOfRange(4,META) else null
 
-    class Transfer(frame: Frame, val robust: Boolean, val timing: Fsk.Timing? = null,
+    class Transfer(private val frame: Frame, val robust: Boolean, val timing: Fsk.Timing? = null,
                    val band: Fsk.Band = Fsk.Band.STANDARD) {
         init { require(!robust || timing==null) }
         private val packets = frame.packets
@@ -56,6 +56,18 @@ object Digital {
         val seconds = (samples + Modem.RATE - 1) / Modem.RATE
         val confirmedSeconds = if (timing==null) seconds else
             (samples-(count-backupAt)*timing.length+Modem.RATE-1)/Modem.RATE+2
+
+        fun atTiming(choice: Fsk.Timing) =
+            if (choice==timing) this else Transfer(frame,false,choice,band)
+
+        fun autoRange(): String {
+            val base = 16800+intro.size
+            fun secondsAt(blocks: Int, rate: Fsk.Timing) =
+                (base+blocks*rate.length+Modem.RATE-1)/Modem.RATE
+            val fast = secondsAt(backupAt,Fsk.Timing.MS125)+5
+            val slow = secondsAt(count,Fsk.Timing.MS200)+7
+            return "$fast–$slow"
+        }
 
         fun emit(active: () -> Boolean, play: (ShortArray) -> Unit, progress: (Int) -> Unit) {
             emitRange(0,count,active,play,progress)

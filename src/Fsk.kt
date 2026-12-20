@@ -64,6 +64,17 @@ object Fsk {
         var band: Band? = null
             private set
         private var trial = 0
+        private var checkedHeader = false
+        private var token: ByteArray? = null
+        private var adjustment: Adaptive.Advice? = null
+        private var outgoing: Adaptive.Advice? = null
+
+        fun takeAdvice(): Adaptive.Advice? = outgoing.also { outgoing = null }
+
+        private fun validBlock(bytes: ByteArray): Boolean {
+            val crc = checksum(bytes)
+            return (0..3).all { bytes[BLOCK+it]==(crc ushr (8*it)).toByte() }
+        }
         var timing: Timing? = null
             private set
         var valid = 0
@@ -109,14 +120,36 @@ object Fsk {
                     cursor = mark
                     pending = detected
                     trial = 0
+                    checkedHeader = adjustment!=null || timing!=null
+                }
+                val channel = checkNotNull(pending)
+                if (!checkedHeader) {
+                    if (end-cursor<Adaptive.headerSize) return
+                    token = Adaptive.identify(buf,cursor,channel)
+                    checkedHeader = true
+                }
+                val key = token
+                if (key!=null) {
+                    if (end-cursor<Adaptive.length) return
+                    adjustment = Adaptive.measure(buf,cursor,channel,key)
+                    outgoing = adjustment
+                    cursor += Adaptive.length
+                    token = null
+                    pending = null
+                    continue
                 }
                 // Try shortest first until one checksum passes. Lock for this listening session.
                 val candidate = timing ?: timings[trial]
                 if (end-cursor<candidate.length) return
-                val channel = checkNotNull(pending)
-                val bytes = Calibration.demodulate(buf,cursor,candidate.profileFor(channel))
-                val crc = checksum(bytes)
-                if ((0..3).all { bytes[BLOCK+it]==(crc ushr (8*it)).toByte() }) {
+                val profile = candidate.profileFor(channel)
+                var bytes = Calibration.demodulate(buf,cursor,profile)
+                var passed = validBlock(bytes)
+                val advice = adjustment
+                if (!passed && advice!=null && advice.band==channel) {
+                    bytes = Calibration.demodulate(buf,cursor,profile,advice.weights)
+                    passed = validBlock(bytes)
+                }
+                if (passed) {
                     band = channel
                     timing = candidate
                     valid++
