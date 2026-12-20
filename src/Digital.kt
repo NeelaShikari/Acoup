@@ -8,6 +8,8 @@ import java.util.zip.CRC32
 object Digital {
     const val ROWS = 16
     const val GAP = 960
+    private const val PROBE = 254
+    private val probeTag = byteArrayOf(65,67,75,1)
     private const val BACKUP = 255
     private const val META = 8
     data class Packet(val id: Int, val data: ByteArray) {
@@ -17,6 +19,15 @@ object Digital {
         val samples = 16800 + packets.sumOf { Modem.samples(it.data.size) + GAP }
         val seconds = (samples + Modem.RATE - 1) / Modem.RATE
     }
+
+    fun replyTest(timing: Fsk.Timing, band: Fsk.Band): Transfer {
+        val id = kotlin.random.Random.nextBytes(4)
+        return Transfer(Frame(listOf(Packet(PROBE,probeTag+id))),false,timing,band)
+    }
+
+    fun probeId(id: Int, data: ByteArray): ByteArray? =
+        if (id==PROBE && data.size==META && data.copyOf(4).contentEquals(probeTag))
+            data.copyOfRange(4,META) else null
 
     class Transfer(frame: Frame, val robust: Boolean, val timing: Fsk.Timing? = null,
                    val band: Fsk.Band = Fsk.Band.STANDARD) {
@@ -28,7 +39,8 @@ object Digital {
             else -> emptyList()
         }
         val count = if (blocks.isEmpty()) packets.size else blocks.size
-        val backupAt = if (timing==null) count else count-Robust.split(packets.last(),Fsk.BLOCK).size
+        val isProbe = packets.size==1 && packets.first().id==PROBE
+        val backupAt = if (timing==null || isProbe) count else count-Robust.split(packets.last(),Fsk.BLOCK).size
         val imageId get() = packets.first().data.copyOfRange(4,META)
         val intro = when {
             timing!=null && band==Fsk.Band.QUIET -> Fsk.quietIntro
@@ -43,7 +55,7 @@ object Digital {
         }
         val seconds = (samples + Modem.RATE - 1) / Modem.RATE
         val confirmedSeconds = if (timing==null) seconds else
-            (samples-(count-backupAt)*timing.length+Modem.RATE-1)/Modem.RATE+1
+            (samples-(count-backupAt)*timing.length+Modem.RATE-1)/Modem.RATE+2
 
         fun emit(active: () -> Boolean, play: (ShortArray) -> Unit, progress: (Int) -> Unit) {
             emitRange(0,count,active,play,progress)

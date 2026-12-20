@@ -13,10 +13,15 @@ object Audio {
         VOICE("Voice recognition", MediaRecorder.AudioSource.VOICE_RECOGNITION)
     }
 
+    enum class Reply(val note: String) {
+        NONE(""), MISSED("Request missed"), PLAYED("Reply played"), FAILED("Reply playback failed")
+    }
+
     fun listen(mode: Mode, active: () -> Boolean,
                meter: (InputMonitor.Reading, String, String) -> Unit,
-               assembler: Digital.Assembler, line: (Scan.Size, Int, IntArray) -> Unit): Boolean {
-        var reply = false
+               assembler: Digital.Assembler, line: (Scan.Size, Int, IntArray) -> Unit): Reply {
+        var replyId: ByteArray? = null
+        var probe: ByteArray? = null
         var replyBand = Fsk.Band.STANDARD
         val channel = AudioFormat.CHANNEL_IN_MONO
         val recorder = AudioRecord(mode.source, Scan.RATE, channel, PCM, Scan.RATE)
@@ -31,7 +36,10 @@ object Audio {
                 }
             }
             var robust = false
-            val fsk = Fsk.Reader(assembler::accept)
+            val fsk = Fsk.Reader { id, data ->
+                probe = if (assembler.packets==0) Digital.probeId(id,data) else null
+                if (probe==null) assembler.accept(id,data)
+            }
             val digital = Modem.Reader(assembler::accept)
             val join = Robust.Join(assembler::accept)
             val tones = Tones.Reader {
@@ -52,12 +60,16 @@ object Audio {
                         if (robust || assembler.packets==0) tones.feed(chunk,count)
                     }
                 }
-                if (assembler.complete) {
+                if (assembler.complete || probe!=null) {
                     val timing = fsk.timing
                     if (timing!=null && !assembler.backupReceived) {
                         replyBand = checkNotNull(fsk.band)
-                        reply = awaitSignal(recorder,Receipt.Detector(assembler.imageId,false,replyBand),
-                            timing.length+Receipt.REQUEST_MARGIN,active)
+                        val key = probe ?: assembler.imageId
+                        val detector = Receipt.Detector(key,false,replyBand)
+                        if (!awaitSignal(recorder,detector,timing.length+Receipt.REQUEST_MARGIN,active)) {
+                            return Reply.MISSED
+                        }
+                        replyId = key
                     }
                     break
                 }
@@ -86,17 +98,18 @@ object Audio {
         } finally {
             recorder.release()
         }
-        if (!reply || !active()) return false
+        val key = replyId ?: return Reply.NONE
+        if (!active()) return Reply.NONE
         return try {
             playback(active,padded=false) { play ->
                 play(ShortArray(Receipt.BEFORE_REPLY))
-                play(Receipt.signal(assembler.imageId,true,replyBand))
+                play(Receipt.replyBurst(key,replyBand))
                 play(ShortArray(2400))
             }
-            active()
+            if (active()) Reply.PLAYED else Reply.NONE
         } catch (e: RuntimeException) {
             android.util.Log.w("Acoup","Could not play confirmation",e)
-            false
+            Reply.FAILED
         }
     }
 
@@ -106,25 +119,36 @@ object Audio {
         var remaining = samples
         while (active() && remaining>0) {
             val n = recorder.read(chunk,0,minOf(remaining,chunk.size))
-            if (n<=0) break
+            check(n>0) { "No microphone samples" }
             if (detector.feed(chunk,n)) return true
             remaining -= n
         }
         return false
     }
 
-    private fun confirmed(image: ByteArray, band: Fsk.Band, active: () -> Boolean): Boolean {
+    private fun confirmation(image: ByteArray, band: Fsk.Band, active: () -> Boolean): Delivery {
         val recorder = AudioRecord(Mode.MIC.source,Scan.RATE,AudioFormat.CHANNEL_IN_MONO,PCM,Scan.RATE)
         try {
             recorder.startRecording()
             check(recorder.recordingState==AudioRecord.RECORDSTATE_RECORDING)
-            return awaitSignal(recorder,Receipt.Detector(image,true,band),Receipt.LISTEN,active)
+            val detector = Receipt.Detector(image,true,band)
+            return when {
+                awaitSignal(recorder,detector,Receipt.LISTEN,active) -> Delivery.CONFIRMED
+                detector.heardMarker -> Delivery.UNREADABLE
+                !detector.hasSamples -> Delivery.SILENT
+                else -> Delivery.MISSED
+            }
         } finally {
             recorder.release()
         }
     }
 
-    enum class Delivery { ONE_WAY, CONFIRMED, BACKUP }
+    enum class Delivery(val note: String) {
+        ONE_WAY("One-way"), CONFIRMED("Reply received"),
+        UNREADABLE("Reply signal detected but mismatched or damaged"),
+        MISSED("No reply tone detected"), SILENT("Microphone returned silence"),
+        UNAVAILABLE("Microphone unavailable")
+    }
     data class Result(val delivery: Delivery, val gaps: Int)
 
     fun sendDigital(frame: Digital.Transfer, request: Boolean, active: () -> Boolean,
@@ -145,12 +169,12 @@ object Audio {
         waiting()
         val start = android.os.SystemClock.elapsedRealtime()
         val received = try {
-            confirmed(frame.imageId,frame.band,active)
+            confirmation(frame.imageId,frame.band,active)
         } catch (e: RuntimeException) {
             android.util.Log.w("Acoup","Confirmation microphone unavailable",e)
-            false
+            Delivery.UNAVAILABLE
         }
-        if (received) return Result(Delivery.CONFIRMED,gaps)
+        if (received==Delivery.CONFIRMED || frame.isProbe) return Result(received,gaps)
 
         // Even if microphone access fails, keep the reply window clear before resuming.
         while (active() && android.os.SystemClock.elapsedRealtime()-start<Receipt.LISTEN/48) {
@@ -160,7 +184,7 @@ object Audio {
         val extra = playback(active) { play ->
             frame.emitRange(frame.backupAt,frame.count,active,play,progress)
         }
-        return Result(Delivery.BACKUP,gaps+extra)
+        return Result(received,gaps+extra)
     }
 
     fun playFixture(pcm: ShortArray, active: () -> Boolean) =

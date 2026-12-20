@@ -9,8 +9,9 @@ object Receipt {
     private fun request(band: Fsk.Band) = if (band==Fsk.Band.QUIET) quietRequest else requestMarker
     private val span = Calibration.span(profile)
     const val BEFORE_REQUEST = 120*MS
-    const val BEFORE_REPLY = 500*MS
-    const val LISTEN = 1300*MS
+    const val BEFORE_REPLY = 700*MS
+    const val LISTEN = 2000*MS
+    private const val REPEAT_GAP = 180*MS
     const val REQUEST_MARGIN = 700*MS
 
     private fun message(image: ByteArray, reply: Boolean): ByteArray {
@@ -35,15 +36,26 @@ object Receipt {
         return data
     }
 
+    // Give a slow recording path another complete chirp without requiring another request.
+    fun replyBurst(image: ByteArray, band: Fsk.Band): ShortArray {
+        val packet = signal(image,true,band)
+        return packet + ShortArray(REPEAT_GAP) + packet
+    }
+
     class Detector(image: ByteArray, reply: Boolean, band: Fsk.Band = Fsk.Band.STANDARD) {
         private val channel = profile.copy(khz=band.khz)
         private val expected = message(image,reply)
         private val marker = if (reply) band.marker else request(band)
         private val buffer = ShortArray(span+2048)
         private var end = 0
+        var heardMarker = false
+            private set
+        var hasSamples = false
+            private set
 
         fun feed(samples: ShortArray, count: Int = samples.size): Boolean {
             require(count in 0..minOf(samples.size,2048))
+            if (!hasSamples) hasSamples = (0 until count).any { samples[it].toInt()!=0 }
             samples.copyInto(buffer,end,0,count)
             end += count
             if (end<span) return false
@@ -52,6 +64,7 @@ object Receipt {
             while (first<=last) {
                 val mark = marker.find(buffer,first,last)
                 if (mark<0) break
+                heardMarker = true
                 if (Calibration.demodulate(buffer,mark,channel).contentEquals(expected)) return true
                 first = mark+marker.length
             }

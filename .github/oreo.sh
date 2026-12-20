@@ -48,6 +48,8 @@ PY
   adb shell uiautomator dump /sdcard/acoup.xml
   adb shell cat /sdcard/acoup.xml > "$RUNNER_TEMP/screen.xml"
 }
+tap 'Test tools'
+grep -q 'Test reply .*Standard' "$RUNNER_TEMP/screen.xml"
 tap Settings
 grep -q 'Symbol duration .*1.5 ms' "$RUNNER_TEMP/screen.xml"
 tap 'Symbol duration'

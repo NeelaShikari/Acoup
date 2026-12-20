@@ -37,6 +37,39 @@ private fun checkBand(band: Fsk.Band) {
         }
         println("Receipt reply=$reply passed 40 noisy trials and rejection checks")
     }
+    val burst = Receipt.replyBurst(image,band)
+    val single = Receipt.signal(image,true,band)
+    check(Receipt.BEFORE_REPLY+burst.size<Receipt.LISTEN)
+    check(detect(burst,image,true,2048))
+    check(!detect(burst,other,true,2048))
+    // Simulate late microphone startup and a clipped or missing first chirp.
+    for (skip in listOf(1,530,single.size,single.size+4000)) {
+        val tail = burst.copyOfRange(skip,burst.size)
+        check(detect(tail,image,true,997))
+    }
+    val silent = Receipt.Detector(image,true,band)
+    check(!silent.feed(ShortArray(2048)) && !silent.hasSamples)
+    val mismatch = Receipt.Detector(other,true,band)
+    for (i in single.indices step 512) {
+        check(!mismatch.feed(single.copyOfRange(i,minOf(single.size,i+512))))
+    }
+    check(mismatch.hasSamples && mismatch.heardMarker)
+    for (timing in Fsk.Timing.values()) {
+        val probe = Digital.replyTest(timing,band)
+        check(probe.isProbe && probe.count==2 && probe.backupAt==probe.count)
+        for (miss in listOf(-1,0,1)) {
+            var found = 0
+            val reader = Fsk.Reader { id,data ->
+                check(Digital.probeId(id,data)?.contentEquals(probe.imageId)==true)
+                check(Digital.probeId(0,data)==null)
+                found++
+            }
+            reader.feed(probe.intro)
+            for (i in 0 until probe.count) if (i!=miss) reader.feed(probe.pcm(i))
+            check(found==1 && reader.band==band && reader.timing==timing)
+        }
+    }
+    println("$band · Late startup, silence, mismatched reply and test packets passed")
     val frame = Digital.pack(Scan.Size(128,48),List(3) { random.nextBytes(881).apply {
         for (i in 0 until 600) this[i] = i.toByte()
     } })

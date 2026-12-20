@@ -12,7 +12,6 @@ import java.util.concurrent.Executors
 import acoup.digital.Modem
 import acoup.digital.Tones
 
-
 class Main : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     @Volatile private var generation = 0
@@ -40,6 +39,7 @@ class Main : Activity() {
     private lateinit var calibrate: Button
     private lateinit var bars: Button
     private lateinit var export: Button
+    private lateinit var replyTest: Button
     private lateinit var selfTest: Button
     private lateinit var quality: Button
     private var picture: Bitmap? = null
@@ -112,7 +112,7 @@ class Main : Activity() {
         calibrate.setPadding(dp(14),0,dp(14),0)
         heading.addView(calibrate, LinearLayout.LayoutParams(-2, -1))
         add(heading, 50, 0)
-        add(label("Images over sound   ·   v0.14", 12f).apply { setTextColor(mint) }, 24, 0)
+        add(label("Images over sound   ·   v0.15", 12f).apply { setTextColor(mint) }, 24, 0)
         val tabs = LinearLayout(this)
         sendTab = button("Send") { sending = true; expanded = false; showTools = false; refresh() }
         receiveTab = button("Receive") { sending = false; expanded = false; showTools = false; refresh() }
@@ -217,6 +217,12 @@ class Main : Activity() {
         tools.background = shape(dark)
         tools.setTextColor(Color.LTGRAY)
         add(tools,48)
+        replyTest = button("") {
+            if (checkSelfPermission(RECORD_AUDIO)==0) testReply()
+            else requestPermissions(arrayOf(RECORD_AUDIO),5)
+        }
+        replyTest.background = shape(panel)
+        add(replyTest,48)
         selfTest = button("Test digital audio silently") { testDigital() }
         selfTest.background = shape(panel)
         add(selfTest,48)
@@ -268,6 +274,8 @@ class Main : Activity() {
         transfer = encoded?.let {
             Digital.Transfer(it, selected==Engine.ROBUST, timing.takeIf { selected==Engine.FSK },band)
         }
+        replyTest.visibility = if (showTools && sending && selected==Engine.FSK) View.VISIBLE else View.GONE
+        replyTest.text = "Test reply · ${band.title}"
         selfTest.visibility = if (showTools && sending && digital && encoded != null) View.VISIBLE else View.GONE
         bars.visibility = if (showTools && sending) View.VISIBLE else View.GONE
         export.visibility = selfTest.visibility
@@ -279,7 +287,7 @@ class Main : Activity() {
             val name = if (detailed) "Detail" else "Standard"
             val duration = when {
                 !digital -> size.seconds.toString()
-                selected==Engine.FSK -> transfer?.let { "${it.confirmedSeconds}–${it.seconds+2}" }
+                selected==Engine.FSK -> transfer?.let { "${it.confirmedSeconds}–${it.seconds+3}" }
                 else -> transfer?.seconds?.toString()
             }
             estimate.text = "$name · ${it.width} × ${it.height} · ~${duration ?: "?"} s"
@@ -312,6 +320,7 @@ class Main : Activity() {
             !sending -> "Start listening first. A short sound confirms a complete 4-FSK image."
             selected==Engine.FSK && band==Fsk.Band.QUIET ->
                 "Quiet · 18–21 kHz. Lower the volume and keep both phones away from your ears. Still hear it? You’re pretty special!"
+            showTools && selected==Engine.FSK -> "Start listening on the other phone, then tap Test reply. No photo needed."
             picture == null -> "Choose a photo to preview it and see how long sending will take."
             selected==Engine.FSK -> "Start listening on the other phone first. A reply shortens the transfer."
             else -> "Use the phone speaker at moderate volume. Start the receiver first."
@@ -366,7 +375,9 @@ class Main : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, names, results)
-        if (code==4 && sending && !busy) transmit()
+        if (code==5 && sending && !busy) {
+            if (results.firstOrNull()==0) testReply() else refresh("Allow microphone access to test replies.")
+        } else if (code==4 && sending && !busy) transmit()
         else if (code == 3 && results.firstOrNull() == 0 && !sending) listen()
         else refresh("Allow microphone access to receive images.")
     }
@@ -386,6 +397,7 @@ class Main : Activity() {
         engine.visibility = View.GONE
         frequency.visibility = View.GONE
         durationButton.visibility = View.GONE
+        replyTest.visibility = View.GONE
         selfTest.visibility = View.GONE
         bars.visibility = View.GONE
         export.visibility = View.GONE
@@ -406,6 +418,17 @@ class Main : Activity() {
                 android.util.Log.e("Acoup", message, error)
                 post(id) { refresh("Could not finish. Check permissions and try again.") }
             }
+        }
+    }
+
+    private fun testReply() {
+        val probe = Digital.replyTest(timing,band)
+        bar.max = probe.count
+        runJob("Testing the ${band.title} return path…") { id ->
+            val result = Audio.sendDigital(probe,true,{ generation==id },{
+                post(id) { status.text = "Listening for confirmation…" }
+            }) { n -> post(id) { bar.progress = n } }
+            post(id) { refresh("Reply test · ${result.delivery.note}") }
         }
     }
 
@@ -433,9 +456,9 @@ class Main : Activity() {
                 post(id) {
                     refresh(when (result.delivery) {
                         Audio.Delivery.CONFIRMED -> "Image confirmed · Backup skipped"
-                        Audio.Delivery.BACKUP -> "No confirmation · Backup sent. Check the receiver."
-                        Audio.Delivery.ONE_WAY -> if (frame.timing!=null) "Sent with backup · Microphone permission off"
+                        Audio.Delivery.ONE_WAY -> if (frame.timing!=null) "Sent full image and header · Mic permission off"
                             else "Playback finished · Android buffer underruns ${result.gaps}"
+                        else -> "${result.delivery.note}. Repeated the image header."
                     })
                 }
             }
@@ -573,9 +596,10 @@ class Main : Activity() {
                     }
                 }
             }
-            if (assembler.complete) post(id) {
-                val note = if (replied) " · Reply played" else ""
-                refresh("Digital · All $count rows received$note")
+            if (assembler.complete || replied!=Audio.Reply.NONE) post(id) {
+                val note = if (replied==Audio.Reply.NONE) "" else " · ${replied.note}"
+                val summary = if (assembler.complete) "All $count rows received" else "Reply test"
+                refresh("$summary$note")
             }
         }
     }
