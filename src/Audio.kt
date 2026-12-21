@@ -62,13 +62,20 @@ object Audio {
                     if (!robust && (fsk.timing!=null || assembler.packets==0)) fsk.feed(chunk,count)
                     val advice = fsk.takeAdvice()
                     if (advice!=null && active()) {
-                        calibration = "Auto · Suggested ${advice.timing.label}"
+                        val quality = if (advice.verified) "Probe passed" else "No probe passed"
+                        calibration = "Auto · ${advice.band.title} · Suggested ${advice.timing.label} · $quality"
                         meter(monitor.read(),calibration,"Mic")
                         recorder.stop()
                         try {
-                            playReply(advice.key,advice.band,active)
+                            playback(active,padded=false) { play ->
+                                play(ShortArray(Receipt.BEFORE_REPLY))
+                                play(Adaptive.reply(advice))
+                                play(ShortArray(2400))
+                            }
+                            calibration += " · Reply played"
                         } catch (e: RuntimeException) {
                             android.util.Log.w("Acoup","Speed reply failed",e)
+                            calibration += " · Reply failed"
                         }
                         if (!active()) return Reply.NONE
                         recorder.startRecording()
@@ -152,16 +159,18 @@ object Audio {
         return false
     }
 
-    fun negotiate(band: Fsk.Band, active: () -> Boolean): Fsk.Timing? {
+    data class Negotiation(val timing: Fsk.Timing?, val note: String)
+
+    fun negotiate(band: Fsk.Band, active: () -> Boolean): Negotiation {
         val token = kotlin.random.Random.nextBytes(3)
         val answers = Adaptive.Answers(token,band)
         playback(active) { play -> play(Adaptive.signal(band,token)) }
-        if (!active()) return null
+        if (!active()) return Negotiation(null,"Cancelled")
         val start = android.os.SystemClock.elapsedRealtime()
-        val choice = try {
+        val result = try {
             recordReply { recorder ->
                 val chunk = ShortArray(2048)
-                var remaining = Receipt.LISTEN
+                var remaining = Adaptive.REPLY_LISTEN
                 var found: Fsk.Timing? = null
                 while (active() && remaining>0 && found==null) {
                     val n = recorder.read(chunk,0,minOf(chunk.size,remaining))
@@ -169,14 +178,22 @@ object Audio {
                     found = answers.feed(chunk,n)
                     remaining -= n
                 }
-                found
+                Negotiation(found,when {
+                    found!=null -> "Reply received"
+                    answers.heardMarker -> "Reply data invalid"
+                    !answers.hasSamples -> "No microphone samples"
+                    else -> "No reply detected"
+                })
             }
         } catch (e: RuntimeException) {
             android.util.Log.w("Acoup","Auto speed unavailable",e)
-            null
+            Negotiation(null,"Microphone unavailable")
         }
-        if (choice==null) waitForReplyWindow(start,active)
-        return choice
+        // The receiver is still playing the remaining copies after the first valid reply.
+        while (active() && android.os.SystemClock.elapsedRealtime()-start<Adaptive.REPLY_LISTEN/48) {
+            Thread.sleep(20)
+        }
+        return result
     }
 
     private fun waitForReplyWindow(start: Long, active: () -> Boolean) {

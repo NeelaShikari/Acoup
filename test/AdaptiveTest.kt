@@ -28,10 +28,11 @@ fun main() {
             val advice = checkNotNull(receiver.takeAdvice())
             println("$band · $lost muted · ${advice.timing.label}")
             check(advice.band==band && advice.timing==expected && receiver.takeAdvice()==null)
+            check(advice.verified==(lost<4))
             check(receiver.timing==null && seen.isEmpty())
             val answers = Adaptive.Answers(token,band)
             val stale = Adaptive.Answers(byteArrayOf(7,23,98),band)
-            val reply = Receipt.replyBurst(advice.key,band)
+            val reply = Adaptive.reply(advice)
             var result: Fsk.Timing? = null
             for (i in reply.indices step 997) {
                 val part = reply.copyOfRange(i,minOf(i+997,reply.size))
@@ -39,6 +40,16 @@ fun main() {
                 if (result==null) result = answers.feed(part,part.size)
             }
             check(result==expected)
+            // Losing the first three attempts must still leave a complete reply.
+            val lastOnly = reply.copyOfRange(reply.size-Receipt.signal(advice.key,true,band).size,reply.size)
+            val delayed = ShortArray(48000)+lastOnly
+            val late = Adaptive.Answers(token,band)
+            var recovered: Fsk.Timing? = null
+            for (i in delayed.indices step 997) {
+                val part = delayed.copyOfRange(i,minOf(i+997,delayed.size))
+                if (recovered==null) recovered = late.feed(part,part.size)
+            }
+            check(recovered==expected)
             val tx = Digital.Transfer(image,false,Fsk.Timing.MS150,band)
             val chosen = if (lost==0) tx else tx.atTiming(expected)
             chosen.emit({true},{receiver.feed(it)},{})

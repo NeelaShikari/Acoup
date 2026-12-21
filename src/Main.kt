@@ -465,12 +465,13 @@ class Main : Activity() {
             val calibrateFirst = autoSpeed && request
             bar.max = if (request) original.backupAt else original.count
             runJob(if (calibrateFirst) "Auto · Checking four speeds…" else "Sending digital audio…") { id ->
-                val choice = if (calibrateFirst) Audio.negotiate(original.band) { generation==id } else null
+                val negotiation = if (calibrateFirst) Audio.negotiate(original.band) { generation==id } else null
                 if (generation!=id) return@runJob
+                val choice = negotiation?.timing
                 val frame = if (choice!=null) original.atTiming(choice) else original
                 val prefix = when {
-                    choice!=null -> "Auto · ${choice.label}"
-                    calibrateFirst -> "Fallback · ${frame.timing?.label}"
+                    choice!=null -> "Auto · ${original.band.title} · ${choice.label}"
+                    calibrateFirst -> "Fallback · ${frame.timing?.label} · ${negotiation?.note}"
                     else -> "Digital"
                 }
                 if (calibrateFirst) post(id) { status.text = "$prefix · About ${frame.confirmedSeconds}–${frame.seconds+3} s left" }

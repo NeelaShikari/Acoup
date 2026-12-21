@@ -8,6 +8,7 @@ import kotlin.random.Random
 /** One short, band-local measurement before a 4-FSK image. No changes to image framing. */
 object Adaptive {
     private const val MS = Calibration.RATE/1000
+    const val REPLY_LISTEN = 6000*MS
     private const val SLOT = 32*MS
     private val header = Calibration.Profile(4,2,96,8)
     val headerSize = Calibration.span(header)
@@ -58,7 +59,14 @@ object Adaptive {
     }
 
     data class Advice(val band: Fsk.Band, val timing: Fsk.Timing, val key: ByteArray,
-                      val weights: DoubleArray)
+                      val weights: DoubleArray, val verified: Boolean)
+
+    // Speed replies get extra attempts because both devices must switch audio routes.
+    fun reply(advice: Advice): ShortArray {
+        val packet = Receipt.signal(advice.key,true,advice.band)
+        val gap = ShortArray(350*MS)
+        return packet + gap + packet + gap + packet + gap + packet
+    }
 
     private fun weights(pcm: ShortArray, start: Int, band: Fsk.Band): DoubleArray {
         val amplitudes = DoubleArray(4) { k ->
@@ -81,6 +89,7 @@ object Adaptive {
         val gains = weights(pcm,start+headerSize,band)
         var at = start+dataStart
         var choice = Fsk.Timing.MS200
+        var verified = false
         for ((i,profile) in profiles.withIndex()) {
             val p = profile.copy(khz=band.khz)
             val mark = band.marker.find(pcm,at-3*MS,at+3*MS)
@@ -93,14 +102,17 @@ object Adaptive {
             }
             if (decoded.contentEquals(payload) && weak<=i*2) {
                 choice = timings[i]
+                verified = true
                 break
             }
         }
-        return Advice(band,choice,response(token,choice),gains)
+        return Advice(band,choice,response(token,choice),gains,verified)
     }
 
     class Answers(token: ByteArray, band: Fsk.Band) {
         private val detectors = timings.map { Receipt.Detector(response(token,it),true,band) }
+        val heardMarker get() = detectors.any { it.heardMarker }
+        val hasSamples get() = detectors.any { it.hasSamples }
         fun feed(pcm: ShortArray, count: Int): Fsk.Timing? {
             val match = detectors.indexOfFirst { it.feed(pcm,count) }
             return timings.getOrNull(match)

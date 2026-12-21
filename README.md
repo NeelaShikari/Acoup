@@ -2,7 +2,7 @@
 
 Acoup sends small images between Android phones using audible sound. The receiver draws each strip as it arrives. No internet connection is needed for transfers.
 
-**[Download Acoup v0.17 APK](https://github.com/NeelaShikari/Acoup/releases/download/v0.17/Acoup-0.17.apk)** · Android 8.0+ · Kotlin · [Version history](CHANGELOG.md)
+**[Download Acoup v0.18 APK](https://github.com/NeelaShikari/Acoup/releases/download/v0.18/Acoup-0.18.apk)** · Android 8.0+ · Kotlin · [Version history](CHANGELOG.md)
 
 **Experimental.** Reception depends on the speaker, microphone, placement and background noise. Reliable range is still under investigation. Avoid sending sensitive images because anyone nearby can record the sound.
 
@@ -40,11 +40,11 @@ The new mode uses the 2–5 kHz signal from the speed test. Each 96-byte packet 
 
 ### Automatic speed selection
 
-Install v0.17 on both phones. Select **Send → Settings → Mode → Digital 4-FSK** and open **Symbol duration → Auto**. The last manual duration (initially 1.5 ms) is the fallback. The receiver only needs **Start listening**. Use low speaker volume on both phones and allow microphone access. Auto keeps the selected frequency band throughout the transfer.
+Install v0.18 on both phones. Select **Send → Settings → Mode → Digital 4-FSK** and open **Symbol duration → Auto**. The last manual duration (initially 1.5 ms) is the fallback. The receiver only needs **Start listening**. Use low speaker volume on both phones and allow microphone access. Auto keeps the selected frequency band throughout the transfer and chooses the symbol duration independently of the fallback.
 
 Before a photo, Auto spends about 3–4 seconds measuring the four tones and sending a short known packet at each speed. The receiver recommends the fastest timing with an exact payload and a clear enough signal. It suggests 2 ms if none passes. The short test cannot guarantee full image delivery. The receiver also uses bounded tone weights to retry failed checksums, accepting only a valid result.
 
-**Auto** on the progress screen shows the speed returned for this transfer. **Fallback** means the sender missed the recommendation and used the previous manual speed. Without sender microphone access the app skips the check and sends one way. The receiver detects the actual speed independently. A missing final confirmation still causes a backup header. WAV exports, silent tests and Test reply use the manual setting.
+**Auto** on the progress screen shows the speed returned for this transfer. **Fallback** means the sender missed the recommendation and used the previous manual speed. The sender reports whether it detected a reply marker or had a microphone problem. The receiver shows whether a probe passed and whether reply playback finished. A suggestion alone does not confirm the sender received it. Without sender microphone access the app skips the check and sends one way. The receiver detects the actual speed independently. A missing final confirmation still causes a backup header. WAV exports, silent tests and Test reply use the manual setting.
 
 ### Quiet mode
 

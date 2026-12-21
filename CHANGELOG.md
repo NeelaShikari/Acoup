@@ -4,6 +4,7 @@ Versions through v0.7.1 were recovered from release archives. Their Git dates re
 
 | Tag | Changes |
 | --- | --- |
+| v0.18 | Repeats speed replies four times, reserves time for the receiver to finish replying, and shows probe and reply diagnostics. |
 | v0.17 | Optional Auto symbol duration for Digital 4-FSK. Measures four speeds and tone levels before sending, uses a matching reply, and keeps the last manual speed as fallback. |
 | v0.16 | New Analog mode with Fast, Balanced and Fine scan speeds, optional Quiet transmission, echo correction and interpolated first-pass previews. Analog Classic preserves the previous signal. |
 | v0.15 | Added a short two-phone reply test, repeated confirmations, a longer listening window and clearer results for missed replies. |
