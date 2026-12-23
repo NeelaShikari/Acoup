@@ -2,7 +2,7 @@
 
 Acoup sends small images between Android phones using audible sound. The receiver draws each strip as it arrives. No internet connection is needed for transfers.
 
-**[Download Acoup v0.18 APK](https://github.com/NeelaShikari/Acoup/releases/download/v0.18/Acoup-0.18.apk)** · Android 8.0+ · Kotlin · [Version history](CHANGELOG.md)
+**[Download Acoup · All releases](https://github.com/NeelaShikari/Acoup/releases)** · Android 8.0+ · Kotlin · [Version history](CHANGELOG.md)
 
 **Experimental.** Reception depends on the speaker, microphone, placement and background noise. Reliable range is still under investigation. Avoid sending sensitive images because anyone nearby can record the sound.
 
