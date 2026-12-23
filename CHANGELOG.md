@@ -4,6 +4,7 @@ Versions through v0.7.1 were recovered from release archives. Their Git dates re
 
 | Tag | Changes |
 | --- | --- |
+| v0.20 | Adaptive JPEG quality for smaller digital transfers, with the original quality-85 option. |
 | v0.19 | Displays the installed app version in the main screen and calibration reports. |
 | v0.18 | Repeats speed replies four times, reserves time for the receiver to finish replying, and shows probe and reply diagnostics. |
 | v0.17 | Optional Auto symbol duration for Digital 4-FSK. Measures four speeds and tone levels before sending, uses a matching reply, and keeps the last manual speed as fallback. |

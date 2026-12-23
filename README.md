@@ -36,6 +36,12 @@ Open **Send → Settings → Mode** to choose from Digital 4-FSK, Digital Robust
 
 **Digital 4-FSK** is the default. Under **Settings**, tap **Symbol duration** to choose from 1.25, 1.5 (default), 1.75 and 2 ms. Longer symbols increase playback time. The preview shows a range from confirmed delivery to full backup playback. Both include the warm-up and repair blocks. Detailed photos can exceed a minute.
 
+### Adaptive compression
+
+Digital modes default to **Settings → Compression → Adaptive**. The sender compares several JPEG quality levels against the original quality-85 encoding. It selects a smaller result only when the decoded RGB error stays within the quality limits, packed data shrinks by at least 5%, and the 4-FSK block count falls. The preview shows the chosen JPEG quality and byte savings.
+
+Select **Compression → Original** to keep quality 85. All choices use the existing JPEG transfer format and work with older receivers. Analog mode is unchanged. The error comparison is a rough quality measure, and savings vary by image.
+
 The new mode uses the 2–5 kHz signal from the speed test. Each 96-byte packet carries 84 data bytes, eight bytes of strip information and a four-byte checksum. The receiver tries the four durations until a checksum passes, then keeps that timing for this session. One extra block per strip or header can repair one missing block. The receiver displays the detected duration and counts of valid and failed blocks. Missing chirps are excluded from these counts.
 
 ### Automatic speed selection
@@ -105,11 +111,12 @@ The supplied APK was built using build.ps1 in the original workspace with the ad
 ## PC tests
 From the source folder with Kotlin and Java 17 installed, run the following commands.
 
-    kotlinc src/Adaptive.kt src/Analog.kt src/Scan.kt src/InputMonitor.kt src/Digital.kt src/Modem.kt src/Tones.kt src/Trellis.kt src/Robust.kt src/Fsk.kt src/Receipt.kt src/Wave.kt src/Calibration.kt src/EightFsk.kt test -include-runtime -d checks.jar
+    kotlinc src/Adaptive.kt src/Analog.kt src/Scan.kt src/InputMonitor.kt src/Digital.kt src/CompressionPolicy.kt src/Modem.kt src/Tones.kt src/Trellis.kt src/Robust.kt src/Fsk.kt src/Receipt.kt src/Wave.kt src/Calibration.kt src/EightFsk.kt test -include-runtime -d checks.jar
     java -cp checks.jar acoup.ReceiptTestKt
     java -cp checks.jar acoup.CalibrationTestKt
     java -cp checks.jar acoup.ScanTestKt
     java -cp checks.jar acoup.AdaptiveTestKt
+    java -cp checks.jar acoup.CompressionTestKt
     java -cp checks.jar acoup.AnalogTestKt
     java -cp checks.jar acoup.DigitalTestKt sample.png fast.wav robust.wav
     java -cp checks.jar acoup.BurstTestKt
@@ -124,4 +131,4 @@ DigitalTest uses desktop JPEG encoding and verifies the same modem and packet as
 - Compare analog speeds and echo correction on physical phones.
 - Evaluate automatic speed selection on more phone pairs.
 - Add optional two-way cleanup for missing digital strips and assess noisy analog rows separately.
-- Improve compression, then refine the interface, performance and battery use.
+- Validate adaptive compression on more phones and images, then refine the interface, performance and battery use.

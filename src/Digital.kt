@@ -15,7 +15,7 @@ object Digital {
     data class Packet(val id: Int, val data: ByteArray) {
         fun pcm() = Modem.encode(id,data)
     }
-    data class Frame(val packets: List<Packet>) {
+    data class Frame(val packets: List<Packet>, val quality: Int = 85, val savingsPercent: Int = 0) {
         val samples = 16800 + packets.sumOf { Modem.samples(it.data.size) + GAP }
         val seconds = (samples + Modem.RATE - 1) / Modem.RATE
     }

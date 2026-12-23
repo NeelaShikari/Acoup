@@ -19,6 +19,7 @@ class Main : Activity() {
     private var sending = true
     private var source: Bitmap? = null
     private var detailed = false
+    private var adaptiveCompression = true
     private enum class Engine(val title: String) {
         FSK("Digital · 4-FSK"), ROBUST("Digital · Robust"), FAST("Digital · Fast"), ANALOG("Analog"),
         CLASSIC("Analog · Classic")
@@ -47,6 +48,7 @@ class Main : Activity() {
     private lateinit var replyTest: Button
     private lateinit var selfTest: Button
     private lateinit var quality: Button
+    private lateinit var compression: Button
     private var picture: Bitmap? = null
     private var received: Bitmap? = null
     private var pendingSave: Bitmap? = null
@@ -220,7 +222,14 @@ class Main : Activity() {
                 source?.let { original -> prepare(original) } ?: refresh()
             }
         }
-        for (control in listOf(micMode,engine,durationButton,frequency,quality)) {
+        compression = button("") {
+            options("Compression",listOf("Adaptive · Slight loss","Original · JPEG 85"),
+                if (adaptiveCompression) 0 else 1) {
+                adaptiveCompression = it==0
+                source?.let { original -> prepare(original) } ?: refresh()
+            }
+        }
+        for (control in listOf(micMode,engine,durationButton,frequency,quality,compression)) {
             control.background = shape(panel)
             control.setTextColor(mint)
             add(control,48,6)
@@ -302,6 +311,8 @@ class Main : Activity() {
         export.visibility = selfTest.visibility
         quality.visibility = if (expanded && sending) View.VISIBLE else View.GONE
         quality.text = if (detailed) "Image size · Detail   ›" else "Image size · Standard   ›"
+        compression.visibility = if (expanded && sending && digital) View.VISIBLE else View.GONE
+        compression.text = if (adaptiveCompression) "Compression · Adaptive   ›" else "Compression · Original   ›"
         estimate.visibility = if (sending && picture!=null) View.VISIBLE else View.GONE
         picture?.let {
             val size = Scan.Size(it.width, it.height)
@@ -313,7 +324,10 @@ class Main : Activity() {
                 selected==Engine.FSK -> transfer?.let { "${it.confirmedSeconds}–${it.seconds+3}" }
                 else -> transfer?.seconds?.toString()
             }
-            estimate.text = "$name · ${it.width} × ${it.height} · ~${duration ?: "?"} s"
+            val codec = if (digital) encoded?.let { frame ->
+                " · JPEG ${frame.quality}" + if (frame.savingsPercent>0) " · ${frame.savingsPercent}% smaller" else ""
+            } ?: "" else ""
+            estimate.text = "$name · ${it.width} × ${it.height} · ~${duration ?: "?"} s$codec"
         }
         micMode.visibility = if (expanded && !sending) View.VISIBLE else View.GONE
         micMode.text = "Mic mode · ${mode.title}   ›"
@@ -371,13 +385,13 @@ class Main : Activity() {
             drawColor(Color.BLACK)
             drawBitmap(original, null, Rect(0, 0, size.width, size.height), Paint(Paint.FILTER_BITMAP_FLAG))
         }
-        val frame = runCatching { StripCodec.encode(result) }.getOrNull()
+        val frame = runCatching { StripCodec.encode(result,adaptiveCompression) }.getOrNull()
         post(id) {
             source = original
             picture = result
             encoded = frame
             if (frame == null) selected = Engine.ANALOG
-            refresh(if (frame == null) "JPEG preparation failed. Analog is available." else null)
+            refresh(if (frame == null) "Image encoding failed. Analog is available." else null)
         }
     }
 
