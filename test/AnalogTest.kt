@@ -24,7 +24,7 @@ fun main() {
             }
         }
         val old = Scan.Decoder(::receive)
-        val reader = Analog.Reader(::receive)
+        val reader = Analog.Reader { format,y,pixels,_ -> receive(format,y,pixels) }
         val delay = ShortArray(264)
         var pos = 0
         var samples = 0
@@ -52,7 +52,8 @@ fun main() {
         play(ShortArray(12017))
         val expected = (0 until size.height).map(size::rowAt)
         for (y in expected) {
-            val data = if (speed==null) Scan.encode(y,colors,size) else Analog.encode(size,y,colors,speed,band)
+            val data = if (speed==null) Scan.encode(y,colors,size) else
+                Analog.encode(size,y,colors,speed,band,Analog.Passes.TWO)
             if (drop && y==32) data.fill(0,0,5000)
             samples += data.size
             play(data)
@@ -82,13 +83,13 @@ fun main() {
         val input = IntArray(shape.width*shape.height) { source.nextInt(0x1000000) }
         for (band in Fsk.Band.values()) {
             val rows = mutableListOf<Int>()
-            val decoder = Analog.Reader { format, y, pixels ->
+            val decoder = Analog.Reader { format, y, pixels, _ ->
                 check(format==shape && pixels.size==shape.width)
                 rows.add(y)
             }
             val expected = (0 until shape.height).map(shape::rowAt)
             for (y in expected) {
-                val row = Analog.encode(shape,y,input,Analog.Speed.BALANCED,band)
+                val row = Analog.encode(shape,y,input,Analog.Speed.BALANCED,band,Analog.Passes.TWO)
                 // Approximate 50 ppm sample clock error with a periodic duplicated sample.
                 decoder.feed(ShortArray(row.size+row.size/20000) { row[it-it/20000] })
             }

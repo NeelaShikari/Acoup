@@ -29,6 +29,8 @@ class Main : Activity() {
     private var band = Fsk.Band.STANDARD
     private lateinit var frequency: Button
     private var scanSpeed = Analog.Speed.BALANCED
+    private var scanPasses = Analog.Passes.FIVE
+    private lateinit var passesButton: Button
     private var timing = Fsk.Timing.MS150
     private var autoSpeed = true
     private val timingTitle get() = if (autoSpeed) "Auto" else timing.label
@@ -242,6 +244,14 @@ class Main : Activity() {
                 refresh()
             }
         }
+        passesButton = button("") {
+            val choices = listOf(Analog.Passes.FIVE,Analog.Passes.TWO)
+            options("Refresh passes",listOf("5 passes · Faster preview","2 passes · Older receivers"),
+                choices.indexOf(scanPasses)) {
+                scanPasses = choices[it]
+                refresh()
+            }
+        }
         quality = button("") {
             options("Image size",listOf("Standard · Up to 128 px","Detail · Up to 192 px"),if (detailed) 1 else 0) {
                 detailed = it==1
@@ -265,7 +275,7 @@ class Main : Activity() {
             add(control,48,6)
         }
         add(transferHeading,24,12)
-        for (control in listOf(engine,durationButton,frequency)) addControl(control)
+        for (control in listOf(engine,durationButton,frequency,passesButton)) addControl(control)
         add(imageHeading,24,12)
         for (control in listOf(quality,compression)) addControl(control)
         add(micHeading,24,12)
@@ -327,7 +337,7 @@ class Main : Activity() {
         settings.visibility = View.VISIBLE
         val speed = when (selected) {
             Engine.FSK -> " · ${band.title} · $timingTitle"
-            Engine.ANALOG -> " · ${band.title} · ${scanSpeed.title}"
+            Engine.ANALOG -> " · ${band.title} · ${scanSpeed.title} · ${scanPasses.count} passes"
             else -> ""
         }
         val summary = if (sending) "${selected.title}$speed" else "Microphone · ${mode.title}"
@@ -340,6 +350,8 @@ class Main : Activity() {
         micHeading.visibility = if (expanded && !sending) View.VISIBLE else View.GONE
         engine.text = "Mode · ${selected.title}   ›"
         durationButton.visibility = if (expanded && sending && adjustable) View.VISIBLE else View.GONE
+        passesButton.visibility = if (expanded && sending && selected==Engine.ANALOG) View.VISIBLE else View.GONE
+        passesButton.text = "Refresh passes · ${scanPasses.count}   ›"
         frequency.visibility = durationButton.visibility
         frequency.text = "Frequency · ${band.title}   ›"
         durationButton.text = if (selected==Engine.ANALOG) "Scan speed · ${scanSpeed.title}   ›"
@@ -411,7 +423,7 @@ class Main : Activity() {
             showTools && selected==Engine.FSK -> "Start listening on the other phone, then tap Test reply. No photo needed."
             selected==Engine.FSK && autoSpeed -> "Auto checks the link before sending. If there’s no reply, it uses ${timing.label}."
             picture == null -> "Choose a photo to preview it and see how long sending will take."
-            selected==Engine.ANALOG -> "Start listening first. The first pass previews the image. The second fills in the remaining rows."
+            selected==Engine.ANALOG -> "Start listening first. The first pass previews the image. Later passes fill in the detail."
             selected==Engine.FSK -> "Start listening on the other phone first. A reply shortens the transfer."
             else -> "Use the phone speaker at moderate volume. Start the receiver first."
         }
@@ -494,6 +506,7 @@ class Main : Activity() {
         engine.visibility = View.GONE
         frequency.visibility = View.GONE
         durationButton.visibility = View.GONE
+        passesButton.visibility = View.GONE
         replyTest.visibility = View.GONE
         selfTest.visibility = View.GONE
         bars.visibility = View.GONE
@@ -583,10 +596,12 @@ class Main : Activity() {
         runJob("Sending…") { id ->
             val pixels = IntArray(size.width * size.height)
             bitmap.getPixels(pixels, 0, size.width, 0, 0, size.width, size.height)
-            Audio.send(size,pixels,scanSpeed.takeIf { selected==Engine.ANALOG },band,{ generation==id }) { count ->
+            val passes = if (selected==Engine.ANALOG) scanPasses else Analog.Passes.TWO
+            Audio.send(size,pixels,scanSpeed.takeIf { selected==Engine.ANALOG },band,passes,{ generation==id }) { count ->
                 post(id) {
                     bar.progress = count
-                    status.text = "Sending   •   Pass ${if (count <= size.height/2) 1 else 2} of 2   •   $count / ${size.height}"
+                    val y = if (selected==Engine.ANALOG) passes.rowAt(count-1,size.height) else size.rowAt(count-1)
+                    status.text = "Sending · Pass ${passes.passOf(y,size.height)} of ${passes.total(size.height)} · $count / ${size.height}"
                 }
             }
             post(id) { refresh("Playback finished. Check the receiving phone.") }
@@ -621,6 +636,51 @@ class Main : Activity() {
                 refresh(if (ok) "Local test passed · $decoded rows decoded. Speakers and mic untested."
                         else "Local test failed · $decoded rows decoded.")
             }
+        }
+    }
+
+    // Only received rows are interpolation anchors. Estimated rows can be replaced at any time.
+    private fun interpolatePreview(image: Bitmap, seen: BooleanArray, y: Int, pixels: IntArray) {
+        val width = image.width
+        var above = y-1
+        while (above>=0 && !seen[above]) above--
+        var below = y+1
+        while (below<seen.size && !seen[below]) below++
+
+        fun fillBetween(top: Int, bottom: Int, a: IntArray, b: IntArray) {
+            val span = bottom-top
+            if (span<=1) return
+            val row = IntArray(width)
+            for (r in top+1 until bottom) {
+                val left = bottom-r
+                val right = r-top
+                for (x in row.indices) {
+                    fun channel(shift: Int) =
+                        (((a[x] ushr shift and 255)*left+(b[x] ushr shift and 255)*right+span/2)/span)
+                    row[x] = -0x1000000 or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+                }
+                image.setPixels(row,0,width,0,r,width,1)
+            }
+        }
+        fun extend(start: Int, end: Int) {
+            if (start>=end) return
+            val repeated = IntArray(width*(end-start))
+            for (r in start until end) pixels.copyInto(repeated,(r-start)*width)
+            image.setPixels(repeated,0,width,0,start,width,end-start)
+        }
+        if (above<0) {
+            extend(0,y)
+        } else if (y-above>1) {
+            val other = IntArray(width)
+            image.getPixels(other,0,width,0,above,width,1)
+            fillBetween(above,y,other,pixels)
+        }
+        if (below==seen.size) {
+            extend(y+1,seen.size)
+        } else if (below-y>1) {
+            val other = IntArray(width)
+            image.getPixels(other,0,width,0,below,width,1)
+            fillBetween(y,below,pixels,other)
         }
     }
 
@@ -687,10 +747,10 @@ class Main : Activity() {
                         else -> "Ready · Start the sender now."
                     }
                 }
-            }, assembler) { size, y, pixels ->
+            }, assembler) { size, y, pixels, passes ->
                 post(id) {
                     val (width, height) = size
-                    if (frame == null || y == 0) {
+                    if (frame == null || frame?.width!=width || frame?.height!=height) {
                         frame = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                         frame?.eraseColor(Color.BLACK)
                         seen = BooleanArray(height)
@@ -700,31 +760,19 @@ class Main : Activity() {
                     }
                     val image = frame ?: return@post
                     if (image.width != width || image.height != height) return@post
-                    if (!seen[y]) count++
+                    if (seen[y]) return@post
+                    count++
                     seen[y] = true
                     image.setPixels(pixels, 0, width, 0, y, width, 1)
-                    if (y%2==0) {
-                        // Refine the temporary row between its two neighbors until pass two arrives.
-                        if (y>=2 && seen[y-2] && !seen[y-1]) {
-                            val middle = IntArray(width)
-                            image.getPixels(middle,0,width,0,y-2,width,1)
-                            for (x in middle.indices) {
-                                val a = middle[x]
-                                val b = pixels[x]
-                                middle[x] = (a and b) + (((a xor b) and 0x00fefefe) ushr 1)
-                            }
-                            image.setPixels(middle,0,width,0,y-1,width,1)
-                        }
-                        if (!seen[y+1]) image.setPixels(pixels,0,width,0,y+1,width,1)
-                    }
+                    interpolatePreview(image,seen,y,pixels)
                     received = image
                     preview.visibility = View.VISIBLE
                     empty.visibility = View.GONE
                     preview.setImageBitmap(image)
                     preview.invalidate()
                     bar.progress = count
-                    status.text = "Receiving   •   Pass ${y%2+1} of 2   •   $count / $height"
-                    if (count == height || y == height - 1) {
+                    status.text = "Receiving · Pass ${passes.passOf(y,height)} of ${passes.total(height)} · $count / $height"
+                    if (count == height || y == passes.rowAt(height-1,height)) {
                         generation++
                         refresh(if (count == height) "All rows received" else "$count of $height rows received • Partial image")
                     }

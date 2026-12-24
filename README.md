@@ -99,7 +99,9 @@ Choose **Send → Settings → Mode → Analog**. Start with **Balanced**. The r
 
 Times include playback padding, rounded up. The saving varies with image dimensions. A short 4-FSK header protects each row address and image dimensions. Brightness and color still travel as continuously varying tones. The decoder checks the timing chirp for a distinct echo before applying correction. Room reflections and phone hardware can affect quality.
 
-The first pass sends even rows and estimates the lines between them from neighboring rows. The second pass replaces those estimates with received odd rows. Only actual received rows count toward completion. If the final row is missing, tap Stop to keep the partial image.
+Analog defaults to five interleaved passes. The first sends roughly every fifth row across the image. The receiver estimates the gaps, and each later pass replaces more estimates with received rows. Each row is sent once, so the full transfer has the same audio length as two-pass mode at the same speed and size. Only received rows count toward completion.
+
+Under **Send → Settings → Refresh passes**, choose **2 passes** to send to older receivers. Five-pass transfers require v0.24 or newer on the receiving phone. If the final scheduled row is missing, tap Stop to keep the partial image.
 
 The hidden legacy **Analog · Classic** implementation sends the original audible waveform for older receivers. It uses a fixed speed and frequency.
 
@@ -118,6 +120,7 @@ From the source folder with Kotlin and Java 17 installed, run the following comm
     java -cp checks.jar acoup.AdaptiveTestKt
     java -cp checks.jar acoup.CompressionTestKt
     java -cp checks.jar acoup.AnalogTestKt
+    java -cp checks.jar acoup.PassTestKt
     java -cp checks.jar acoup.DigitalTestKt sample.png fast.wav robust.wav
     java -cp checks.jar acoup.BurstTestKt
     java -cp checks.jar acoup.RangeTestKt

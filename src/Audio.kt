@@ -19,7 +19,7 @@ object Audio {
 
     fun listen(mode: Mode, active: () -> Boolean,
                meter: (InputMonitor.Reading, String, String) -> Unit,
-               assembler: Digital.Assembler, line: (Scan.Size, Int, IntArray) -> Unit): Reply {
+               assembler: Digital.Assembler, line: (Scan.Size, Int, IntArray, Analog.Passes) -> Unit): Reply {
         var replyId: ByteArray? = null
         var probe: ByteArray? = null
         var replyBand = Fsk.Band.STANDARD
@@ -33,7 +33,7 @@ object Audio {
             val decoder = Scan.Decoder { size, y, pixels ->
                 if (assembler.packets == 0) {
                     analog = true
-                    line(size,y,pixels)
+                    line(size,y,pixels,Analog.Passes.TWO)
                 }
             }
             var robust = false
@@ -279,13 +279,13 @@ object Audio {
             }
         }
 
-    fun send(size: Scan.Size, pixels: IntArray, speed: Analog.Speed?, band: Fsk.Band,
+    fun send(size: Scan.Size, pixels: IntArray, speed: Analog.Speed?, band: Fsk.Band, passes: Analog.Passes,
              active: () -> Boolean, progress: (Int) -> Unit) {
         playback(active) { play ->
             for (i in 0 until size.height) {
                 if (!active()) break
-                val y = size.rowAt(i)
-                play(if (speed==null) Scan.encode(y,pixels,size) else Analog.encode(size,y,pixels,speed,band))
+                val y = if (speed==null) size.rowAt(i) else passes.rowAt(i,size.height)
+                play(if (speed==null) Scan.encode(y,pixels,size) else Analog.encode(size,y,pixels,speed,band,passes))
                 progress(i+1)
             }
         }

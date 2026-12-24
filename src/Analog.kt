@@ -12,6 +12,31 @@ object Analog {
         FAST("Fast",48), BALANCED("Balanced",60), FINE("Fine",72)
     }
 
+    enum class Passes(val count: Int, internal val salt: Int, private val order: IntArray) {
+        TWO(2,0x61,intArrayOf(0,1)), FIVE(5,0x62,intArrayOf(0,3,1,4,2));
+
+        fun total(height: Int) = minOf(count,height)
+        fun passOf(y: Int, height: Int): Int {
+            require(y in 0 until height)
+            var pass = 0
+            for (residue in order) if (residue<height) {
+                pass++
+                if (residue==y%count) return pass
+            }
+            error("Invalid row")
+        }
+        fun rowAt(index: Int, height: Int): Int {
+            require(index in 0 until height)
+            var remaining = index
+            for (residue in order) {
+                val rows = if (residue>=height) 0 else (height-1-residue)/count+1
+                if (remaining<rows) return residue+remaining*count
+                remaining -= rows
+            }
+            error("Invalid row index")
+        }
+    }
+
     private class Carrier(val band: Fsk.Band) {
         val center = band.khz*1000+1500
         val marker = Calibration.Marker(24,center-1500,center+1500)
@@ -25,19 +50,20 @@ object Analog {
         ceil(length(size,speed).toDouble()*size.height/Scan.RATE+.35).toInt()
 
     // Width and height are even. Seven bits each leave two bits for speed.
-    private fun address(size: Scan.Size, y: Int, speed: Speed): ByteArray {
+    private fun address(size: Scan.Size, y: Int, speed: Speed, passes: Passes): ByteArray {
         val word = (speed.ordinal shl 22) or (size.width/2 shl 15) or (size.height/2 shl 8) or y
         val bytes = byteArrayOf(word.toByte(),(word ushr 8).toByte(),(word ushr 16).toByte(),0,0)
-        val crc = CRC32().apply { update(0x61); update(bytes,0,3) }.value
+        val crc = CRC32().apply { update(passes.salt); update(bytes,0,3) }.value
         bytes[3] = crc.toByte()
         bytes[4] = (crc ushr 8).toByte()
         return bytes
     }
 
-    fun encode(size: Scan.Size, y: Int, pixels: IntArray, speed: Speed, band: Fsk.Band): ShortArray {
+    fun encode(size: Scan.Size, y: Int, pixels: IntArray, speed: Speed, band: Fsk.Band,
+               passes: Passes = Passes.FIVE): ShortArray {
         val carrier = carriers.getValue(band)
         val pcm = ShortArray(length(size,speed))
-        Calibration.writePacket(pcm,0,carrier.profile,address(size,y,speed))
+        Calibration.writePacket(pcm,0,carrier.profile,address(size,y,speed,passes))
         carrier.marker.pcm.copyInto(pcm)
         Calibration.fadePacket(pcm,0,carrier.profile)
         var phase = 0.0
@@ -83,9 +109,9 @@ object Analog {
         }
     }
 
-    private data class Row(val size: Scan.Size, val y: Int, val speed: Speed)
+    private data class Row(val size: Scan.Size, val y: Int, val speed: Speed, val passes: Passes)
 
-    class Reader(private val line: (Scan.Size,Int,IntArray) -> Unit) {
+    class Reader(private val line: (Scan.Size,Int,IntArray,Passes) -> Unit) {
         private val data = ShortArray(2*(header+192*2*Speed.FINE.cell))
         private var end = 0
         private var cursor = 0
@@ -124,7 +150,9 @@ object Analog {
             val rate = Speed.values().getOrNull(word ushr 22) ?: return null
             if (w !in 2..192 || h !in 2..192 || y>=h) return null
             val size = Scan.Size(w,h)
-            return if (address(size,y,rate).contentEquals(bytes)) Row(size,y,rate) else null
+            val passes = Passes.values().firstOrNull { address(size,y,rate,it).contentEquals(bytes) }
+                ?: return null
+            return Row(size,y,rate,passes)
         }
 
         // Look for an isolated reflection of the row chirp in its 12 ms guard interval.
@@ -190,7 +218,7 @@ object Analog {
                 val values = DoubleArray(info.size.width*2) {
                     projection.read(data,cursor+header+it*info.speed.cell)
                 }
-                line(info.size,info.y,Scan.rgb(values,info.size.width))
+                line(info.size,info.y,Scan.rgb(values,info.size.width),info.passes)
                 cursor = stop-MARGIN
                 pending = null
                 row = null

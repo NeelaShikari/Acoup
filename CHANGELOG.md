@@ -4,6 +4,7 @@ Versions through v0.7.1 were recovered from release archives. Their Git dates re
 
 | Tag | Changes |
 | --- | --- |
+| v0.24 | Analog defaults to five interleaved passes with interpolated previews. Two-pass transmission remains available for older receivers. |
 | v0.23 | Simplifies the mode picker to Digital · Quality, Digital · Fast and Analog. Auto is the default symbol duration with a 1.5 ms initial fallback. Legacy modes remain in the code. |
 | v0.22 | Restores the mint color for the Stop button. |
 | v0.21 | Groups transfer and image settings, adds clear empty states, and moves live microphone diagnostics behind Signal details while listening. |
