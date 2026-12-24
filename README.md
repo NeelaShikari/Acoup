@@ -6,9 +6,9 @@ Acoup sends small images between Android phones using audible sound. The receive
 
 **Experimental.** Reception depends on the speaker, microphone, placement and background noise. Reliable range is still under investigation. Avoid sending sensitive images because anyone nearby can record the sound.
 
-## Calibrate two phones
+## Sound calibration
 
-Use v0.17 on both phones. Select the microphone under Receive → Settings, then open **Calibrate** on both phones. Tap **Start receiver** on the listening phone. When it says Listening, play one test on the sender. Keep both phones still, use the built-in speaker at low volume and disconnect headphones.
+Use the same version on both phones. Select the microphone under Receive → Settings, then open **Dev Tools** on both phones. Tap **Start receiver** on the listening phone. When it says Listening, play one test on the sender. Keep both phones still, use the built-in speaker at low volume and disconnect headphones.
 
 - **Play high band test** takes about 74 seconds. A short audible start signal lets the receiver report even completely missing high bands. The sweep measures 10–22 kHz. The 2–5 kHz reference and four higher bands (14–17, 16–19, 17–20 and 18–21 kHz) each carry five 96-byte packets at 1.5 ms and five at 2 ms. Each band carries its own timing chirps. The entire test plays at one third the digital amplitude of the other tests. Keep volume low even when you cannot hear the tones. Stop if uncomfortable.
 - **Play speed test** takes about 60 seconds. It compares 4-FSK at 2–5 kHz with 8-FSK at 1–8 kHz. Each uses 1.25, 1.5, 1.75 and 2 ms per symbol with 24-byte and 96-byte payloads. The bands differ, so results reflect frequency response as well as tone count.

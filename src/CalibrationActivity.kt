@@ -73,6 +73,7 @@ class CalibrationActivity : Activity() {
                     setColor(if (primary) mint else panel)
                 }
                 setTextColor(if (primary) dark else Color.WHITE)
+                UiMotion.decorate(this,dp(13).toFloat())
                 setOnClickListener { action() }
                 add(this)
             }
@@ -81,7 +82,8 @@ class CalibrationActivity : Activity() {
             minHeight = dp(40)
             setOnClickListener { finish() }
         }
-        label("Sound calibration",27f)
+        label("Dev Tools",27f)
+        label("Sound calibration",17f,mint)
         label(support,14f,mint)
         label("Start the receiver first. Play a test on the other phone at low volume. Keep both phones still.",15f)
         label("Mic · ${mode.title}   /   Audio stays in memory",13f,mint)

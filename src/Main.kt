@@ -50,7 +50,7 @@ class Main : Activity() {
     private lateinit var imageHeading: TextView
     private lateinit var micHeading: TextView
     private lateinit var engine: Button
-    private lateinit var calibrate: Button
+    private lateinit var devTools: Button
     private lateinit var bars: Button
     private lateinit var export: Button
     private lateinit var replyTest: Button
@@ -117,17 +117,18 @@ class Main : Activity() {
             setAllCaps(false)
             setTextColor(Color.WHITE)
             textSize = 16f
+            UiMotion.decorate(this,dp(14).toFloat())
             setOnClickListener { click() }
         }
         val heading = LinearLayout(this)
         heading.addView(label("Acoup", 34f), LinearLayout.LayoutParams(0, -1, 1f))
-        calibrate = button("Calibrate") {
+        devTools = button("Dev Tools") {
             startActivity(Intent(this, CalibrationActivity::class.java).putExtra("mic",mode.ordinal))
         }
-        calibrate.background = shape(panel)
-        calibrate.setTextColor(mint)
-        calibrate.setPadding(dp(14),0,dp(14),0)
-        heading.addView(calibrate, LinearLayout.LayoutParams(-2, -1))
+        devTools.background = shape(panel)
+        devTools.setTextColor(mint)
+        devTools.setPadding(dp(14),0,dp(14),0)
+        heading.addView(devTools, LinearLayout.LayoutParams(-2, -1))
         add(heading, 50, 0)
         add(label("Images over sound   ·   v$appVersion", 12f).apply { setTextColor(mint) }, 24, 0)
         val tabs = LinearLayout(this)
@@ -185,6 +186,7 @@ class Main : Activity() {
         add(action, 54)
         add(secondary, 48)
         signalToggle = button("") {
+            UiMotion.expand(box)
             showSignal = !showSignal
             signal.visibility = if (showSignal) View.VISIBLE else View.GONE
             signalToggle.text = if (showSignal) "Hide signal details" else "Signal details"
@@ -199,6 +201,7 @@ class Main : Activity() {
         }
         box.addView(signal,LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(6) })
         settings = button("") {
+            UiMotion.expand(box)
             expanded = !expanded
             showTools = false
             refresh()
@@ -281,6 +284,7 @@ class Main : Activity() {
         add(micHeading,24,12)
         addControl(micMode)
         tools = button("") {
+            UiMotion.expand(box)
             showTools = !showTools
             expanded = false
             refresh()
@@ -387,7 +391,7 @@ class Main : Activity() {
         micMode.visibility = if (expanded && !sending) View.VISIBLE else View.GONE
         micMode.text = "Mic mode · ${mode.title}   ›"
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        calibrate.isEnabled = true
+        devTools.isEnabled = true
         sendTab.isEnabled = true
         receiveTab.isEnabled = true
         sendTab.setTextColor(if (sending) mint else Color.LTGRAY)
@@ -518,7 +522,7 @@ class Main : Activity() {
         micHeading.visibility = View.GONE
         micMode.visibility = View.GONE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        calibrate.isEnabled = false
+        devTools.isEnabled = false
         sendTab.isEnabled = false
         receiveTab.isEnabled = false
         secondary.visibility = View.GONE
