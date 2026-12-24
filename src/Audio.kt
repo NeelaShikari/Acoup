@@ -19,7 +19,8 @@ object Audio {
 
     fun listen(mode: Mode, active: () -> Boolean,
                meter: (InputMonitor.Reading, String, String) -> Unit,
-               assembler: Digital.Assembler, line: (Scan.Size, Int, IntArray, Analog.Passes) -> Unit): Reply {
+               assembler: Digital.Assembler, details: () -> Boolean,
+               line: (Scan.Size, Int, IntArray, Analog.Passes) -> Unit): Reply {
         var replyId: ByteArray? = null
         var probe: ByteArray? = null
         var replyBand = Fsk.Band.STANDARD
@@ -100,13 +101,13 @@ object Audio {
                     }
                     break
                 }
-                monitor.process(chunk, count)
+                val detailsOn = details()
+                monitor.process(chunk, count, detailsOn)
                 if (scan.band==null && fsk.timing==null && !robust && assembler.packets == 0) decoder.feed(chunk, count)
 
                 samples += count
                 if (samples >= Scan.RATE / 5) {
-                    val device = recorder.routedDevice
-                    val route = when (device?.type) {
+                    val route = if (!detailsOn) "Mic" else when (recorder.routedDevice?.type) {
                         AudioDeviceInfo.TYPE_BUILTIN_MIC -> "Phone mic"
                         null -> "Mic"
                         else -> "External mic"

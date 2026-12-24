@@ -38,6 +38,10 @@ class Main : Activity() {
     private val digital get() = selected!=Engine.ANALOG && selected!=Engine.CLASSIC
     private val adjustable get() = selected==Engine.FSK || selected==Engine.ANALOG
     private var transfer: Digital.Transfer? = null
+    private var transferSource: Digital.Frame? = null
+    private var transferMode: Engine? = null
+    private var transferTiming: Fsk.Timing? = null
+    private var transferBand: Fsk.Band? = null
     private var encoded: Digital.Frame? = null
     private lateinit var settings: Button
     private lateinit var tools: Button
@@ -45,7 +49,7 @@ class Main : Activity() {
     private var expanded = false
     private var showTools = false
     private var listening = false
-    private var showSignal = false
+    @Volatile private var showSignal = false
     private lateinit var transferHeading: TextView
     private lateinit var imageHeading: TextView
     private lateinit var micHeading: TextView
@@ -360,8 +364,18 @@ class Main : Activity() {
         frequency.text = "Frequency · ${band.title}   ›"
         durationButton.text = if (selected==Engine.ANALOG) "Scan speed · ${scanSpeed.title}   ›"
             else "Symbol duration · $timingTitle   ›"
-        transfer = if (!digital) null else encoded?.let {
-            Digital.Transfer(it, selected==Engine.ROBUST, timing.takeIf { selected==Engine.FSK },band)
+        val frame = encoded
+        val symbol = timing.takeIf { selected==Engine.FSK }
+        if (!digital || frame==null) {
+            transfer = null
+            transferSource = null
+        } else if (transfer==null || transferSource!==frame || transferMode!=selected ||
+            transferTiming!=symbol || transferBand!=band) {
+            transfer = Digital.Transfer(frame,selected==Engine.ROBUST,symbol,band)
+            transferSource = frame
+            transferMode = selected
+            transferTiming = symbol
+            transferBand = band
         }
         replyTest.visibility = if (showTools && sending && selected==Engine.FSK) View.VISIBLE else View.GONE
         replyTest.text = "Test reply · ${band.title}"
@@ -733,25 +747,30 @@ class Main : Activity() {
             val replied = Audio.listen(mode, { generation == id }, { reading, syncs, route ->
                 val peak = reading.peak
                 post(id) {
-                    val level = if (peak == 0) "silent" else {
-                        val db = (20 * kotlin.math.log10(peak / 32768.0)).toInt()
-                        "$db dBFS"
+                    if (showSignal) {
+                        val level = if (peak == 0) "silent" else {
+                            val db = (20 * kotlin.math.log10(peak / 32768.0)).toInt()
+                            "$db dBFS"
+                        }
+                        val tone = if (reading.amplitude < 2) "—" else {
+                            val db = (20 * kotlin.math.log10(reading.amplitude / 32768.0)).toInt()
+                            "${reading.hz} Hz at $db dBFS"
+                        }
+                        val peaks = reading.rise?.joinToString(" / ") ?: "Measuring…"
+                        signal.text = "$route · $level · ${mode.title}\nStrongest tone · $tone\n1–4 kHz rise (dB) · $peaks\n$syncs"
                     }
-                    val tone = if (reading.amplitude < 2) "—" else {
-                        val db = (20 * kotlin.math.log10(reading.amplitude / 32768.0)).toInt()
-                        "${reading.hz} Hz at $db dBFS"
-                    }
-                    val peaks = reading.rise?.joinToString(" / ") ?: "Measuring…"
-                    signal.text = "$route · $level · ${mode.title}\nStrongest tone · $tone\n1–4 kHz rise (dB) · $peaks\n$syncs"
-                    if (frame == null) status.text = when {
+                    if (frame == null) {
+                        val message = when {
                         peak == 0 -> "No microphone input. Check Android mic access."
-                        reading.rise == null -> "Measuring background sound…"
+                        !reading.ready -> "Measuring background sound…"
                         syncs.startsWith("Auto") -> "$syncs · Waiting for image…"
                         syncs.startsWith("4-FSK") -> "Digital · Receiving image header…"
                         else -> "Ready · Start the sender now."
+                        }
+                        if (status.text.toString()!=message) status.text = message
                     }
                 }
-            }, assembler) { size, y, pixels, passes ->
+            }, assembler, { showSignal }) { size, y, pixels, passes ->
                 post(id) {
                     val (width, height) = size
                     if (frame == null || frame?.width!=width || frame?.height!=height) {

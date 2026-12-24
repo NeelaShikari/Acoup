@@ -117,6 +117,7 @@ From the source folder with Kotlin and Java 17 installed, run the following comm
     java -cp checks.jar acoup.ReceiptTestKt
     java -cp checks.jar acoup.CalibrationTestKt
     java -cp checks.jar acoup.ScanTestKt
+    java -cp checks.jar acoup.InputMonitorTestKt
     java -cp checks.jar acoup.AdaptiveTestKt
     java -cp checks.jar acoup.CompressionTestKt
     java -cp checks.jar acoup.AnalogTestKt
