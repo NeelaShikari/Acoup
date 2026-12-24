@@ -41,6 +41,11 @@ class Main : Activity() {
     private lateinit var estimate: TextView
     private var expanded = false
     private var showTools = false
+    private var listening = false
+    private var showSignal = false
+    private lateinit var transferHeading: TextView
+    private lateinit var imageHeading: TextView
+    private lateinit var micHeading: TextView
     private lateinit var engine: Button
     private lateinit var calibrate: Button
     private lateinit var bars: Button
@@ -53,6 +58,7 @@ class Main : Activity() {
     private var received: Bitmap? = null
     private var pendingSave: Bitmap? = null
     private lateinit var preview: ImageView
+    private lateinit var empty: TextView
     private lateinit var status: TextView
     private lateinit var action: Button
     private lateinit var secondary: Button
@@ -61,6 +67,7 @@ class Main : Activity() {
     private lateinit var micMode: Button
     private var mode = Audio.Mode.MIC
     private lateinit var signal: TextView
+    private lateinit var signalToggle: Button
     private lateinit var bar: ProgressBar
     private val mint = Color.rgb(165,239,205)
     private val dark = Color.rgb(16,18,22)
@@ -134,19 +141,24 @@ class Main : Activity() {
             contentDescription = "Image preview"
         }
         add(preview, minOf(330, (resources.configuration.screenWidthDp - 44)*3/4), 18)
+        empty = label("",15f).apply {
+            gravity = Gravity.CENTER
+            setTextColor(Color.LTGRAY)
+            background = shape(Color.rgb(25,28,34))
+            setPadding(dp(16),dp(12),dp(16),dp(12))
+        }
+        add(empty,120,18)
+        estimate = label("",15f).apply { gravity = Gravity.CENTER; setTextColor(mint) }
+        box.addView(estimate,LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(8) })
+        status = label("",15f).apply { gravity = Gravity.CENTER }
+        status.minHeight = dp(48)
+        box.addView(status,LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(4) })
         bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 96 }
         add(bar, 8)
-        signal = label("", 13f).apply { setTextColor(mint) }
-        add(signal, 84, 2)
         val manager = getSystemService(android.media.AudioManager::class.java)
         val raw = manager.getProperty(android.media.AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
         val modes = Audio.Mode.values().filter { raw || it != Audio.Mode.RAW }
 
-        estimate = label("",15f).apply { gravity = Gravity.CENTER; setTextColor(mint) }
-        add(estimate,32,6)
-        status = label("",15f).apply { gravity = Gravity.CENTER }
-        status.minHeight = dp(68)
-        box.addView(status,LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(4) })
         action = button("") {
             when {
                 busy -> stop()
@@ -169,6 +181,20 @@ class Main : Activity() {
         }
         add(action, 54)
         add(secondary, 48)
+        signalToggle = button("") {
+            showSignal = !showSignal
+            signal.visibility = if (showSignal) View.VISIBLE else View.GONE
+            signalToggle.text = if (showSignal) "Hide signal details" else "Signal details"
+        }
+        signalToggle.background = shape(panel)
+        signalToggle.setTextColor(mint)
+        add(signalToggle,48,8)
+        signal = label("",13f).apply {
+            setTextColor(mint)
+            background = shape(panel)
+            setPadding(dp(14),dp(10),dp(14),dp(10))
+        }
+        box.addView(signal,LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(6) })
         settings = button("") {
             expanded = !expanded
             showTools = false
@@ -195,7 +221,6 @@ class Main : Activity() {
             options("Frequency",bands.map { it.label },band.ordinal) {
                 band = bands[it]
                 refresh()
-                root.post { root.smoothScrollTo(0,status.top-dp(12)) }
             }
         }
         durationButton = button("") {
@@ -229,11 +254,21 @@ class Main : Activity() {
                 source?.let { original -> prepare(original) } ?: refresh()
             }
         }
-        for (control in listOf(micMode,engine,durationButton,frequency,quality,compression)) {
+        fun section(title: String) = label(title,13f).apply { setTextColor(Color.LTGRAY) }
+        transferHeading = section("Transfer")
+        imageHeading = section("Image")
+        micHeading = section("Microphone")
+        fun addControl(control: Button) {
             control.background = shape(panel)
             control.setTextColor(mint)
             add(control,48,6)
         }
+        add(transferHeading,24,12)
+        for (control in listOf(engine,durationButton,frequency)) addControl(control)
+        add(imageHeading,24,12)
+        for (control in listOf(quality,compression)) addControl(control)
+        add(micHeading,24,12)
+        addControl(micMode)
         tools = button("") {
             showTools = !showTools
             expanded = false
@@ -282,8 +317,12 @@ class Main : Activity() {
 
     private fun refresh(message: String? = null) {
         busy = false
+        listening = false
+        showSignal = false
         signal.visibility = View.GONE
+        signalToggle.visibility = View.GONE
         bar.visibility = View.GONE
+        bar.isIndeterminate = false
         settings.visibility = View.VISIBLE
         val speed = when (selected) {
             Engine.FSK -> " · ${band.title} · $timingTitle"
@@ -295,6 +334,9 @@ class Main : Activity() {
         tools.visibility = if (sending) View.VISIBLE else View.GONE
         tools.text = if (showTools) "Hide test tools  ▴" else "Test tools  ▾"
         engine.visibility = if (expanded && sending) View.VISIBLE else View.GONE
+        transferHeading.visibility = engine.visibility
+        imageHeading.visibility = engine.visibility
+        micHeading.visibility = if (expanded && !sending) View.VISIBLE else View.GONE
         engine.text = "Mode · ${selected.title}   ›"
         durationButton.visibility = if (expanded && sending && adjustable) View.VISIBLE else View.GONE
         frequency.visibility = durationButton.visibility
@@ -337,11 +379,19 @@ class Main : Activity() {
         receiveTab.isEnabled = true
         sendTab.setTextColor(if (sending) mint else Color.LTGRAY)
         receiveTab.setTextColor(if (sending) Color.LTGRAY else mint)
+        sendTab.isSelected = sending
+        receiveTab.isSelected = !sending
         sendTab.background = shape(if (sending) panel else dark)
         receiveTab.background = shape(if (sending) dark else panel)
         val bitmap = if (sending) picture else received
         preview.visibility = if (bitmap==null) View.GONE else View.VISIBLE
         preview.setImageBitmap(bitmap)
+        empty.visibility = if (bitmap==null) View.VISIBLE else View.GONE
+        empty.text = if (sending) "Image preview\nNo photo selected"
+            else "Incoming image\nYour received image appears here."
+        status.visibility = if (message==null && bitmap==null && !showTools &&
+            !(sending && selected==Engine.FSK && autoSpeed) &&
+            !(sending && adjustable && band==Fsk.Band.QUIET)) View.GONE else View.VISIBLE
         action.background = shape(mint)
         action.setTextColor(dark)
         action.text = when {
@@ -428,8 +478,15 @@ class Main : Activity() {
     private fun runJob(message: String, task: (Int) -> Unit) {
         val id = ++generation
         busy = true
+        status.visibility = View.VISIBLE
         bar.visibility = View.VISIBLE
-        if (!sending) preview.visibility = View.VISIBLE
+        bar.isIndeterminate = listening
+        if (listening) {
+            signalToggle.visibility = View.VISIBLE
+            signalToggle.text = "Signal details"
+            signal.visibility = View.GONE
+            if (received==null) empty.text = "Listening for sound…\nStart sending on the other phone."
+        }
         settings.visibility = View.GONE
         tools.visibility = View.GONE
         estimate.visibility = View.GONE
@@ -441,6 +498,10 @@ class Main : Activity() {
         bars.visibility = View.GONE
         export.visibility = View.GONE
         quality.visibility = View.GONE
+        compression.visibility = View.GONE
+        transferHeading.visibility = View.GONE
+        imageHeading.visibility = View.GONE
+        micHeading.visibility = View.GONE
         micMode.visibility = View.GONE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         calibrate.isEnabled = false
@@ -448,6 +509,7 @@ class Main : Activity() {
         receiveTab.isEnabled = false
         secondary.visibility = View.GONE
         action.text = "Stop"
+        action.background = shape(Color.rgb(255,183,160))
         status.text = message
         bar.progress = 0
         worker.execute {
@@ -562,6 +624,7 @@ class Main : Activity() {
     }
 
     private fun listen() {
+        listening = true
         var frame: Bitmap? = null
         var seen = BooleanArray(0)
         var count = 0
@@ -571,8 +634,11 @@ class Main : Activity() {
                     frame = Bitmap.createBitmap(size.width,size.height,Bitmap.Config.ARGB_8888)
                     frame?.eraseColor(Color.BLACK)
                     count = 0
+                    bar.isIndeterminate = false
                     bar.max = size.height
                     preview.setImageBitmap(frame)
+                    preview.visibility = View.VISIBLE
+                    empty.visibility = View.GONE
                     status.text = "Digital · Waiting for image strips…"
                 }
             }, { size, y, bytes ->
@@ -606,7 +672,6 @@ class Main : Activity() {
                         val db = (20 * kotlin.math.log10(peak / 32768.0)).toInt()
                         "$db dBFS"
                     }
-                    signal.visibility = View.VISIBLE
                     val tone = if (reading.amplitude < 2) "—" else {
                         val db = (20 * kotlin.math.log10(reading.amplitude / 32768.0)).toInt()
                         "${reading.hz} Hz at $db dBFS"
@@ -628,6 +693,7 @@ class Main : Activity() {
                         frame = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                         frame?.eraseColor(Color.BLACK)
                         seen = BooleanArray(height)
+                        bar.isIndeterminate = false
                         bar.max = height
                         count = 0
                     }
@@ -651,6 +717,8 @@ class Main : Activity() {
                         if (!seen[y+1]) image.setPixels(pixels,0,width,0,y+1,width,1)
                     }
                     received = image
+                    preview.visibility = View.VISIBLE
+                    empty.visibility = View.GONE
                     preview.setImageBitmap(image)
                     preview.invalidate()
                     bar.progress = count
