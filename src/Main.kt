@@ -509,7 +509,7 @@ class Main : Activity() {
         receiveTab.isEnabled = false
         secondary.visibility = View.GONE
         action.text = "Stop"
-        action.background = shape(Color.rgb(255,183,160))
+        action.background = shape(mint)
         status.text = message
         bar.progress = 0
         worker.execute {

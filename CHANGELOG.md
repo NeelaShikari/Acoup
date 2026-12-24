@@ -4,6 +4,7 @@ Versions through v0.7.1 were recovered from release archives. Their Git dates re
 
 | Tag | Changes |
 | --- | --- |
+| v0.22 | Restores the mint color for the Stop button. |
 | v0.21 | Groups transfer and image settings, adds clear empty states, and moves live microphone diagnostics behind Signal details while listening. |
 | v0.20 | Adaptive JPEG quality for smaller digital transfers, with the original quality-85 option. |
 | v0.19 | Displays the installed app version in the main screen and calibration reports. |
