@@ -21,15 +21,16 @@ class Main : Activity() {
     private var detailed = false
     private var adaptiveCompression = true
     private enum class Engine(val title: String) {
-        FSK("Digital · 4-FSK"), ROBUST("Digital · Robust"), FAST("Digital · Fast"), ANALOG("Analog"),
+        FSK("Digital · Quality"), ROBUST("Digital · Robust"), FAST("Digital · Fast"), ANALOG("Analog"),
         CLASSIC("Analog · Classic")
     }
+    private val availableEngines = listOf(Engine.FSK,Engine.FAST,Engine.ANALOG)
     private var selected = Engine.FSK
     private var band = Fsk.Band.STANDARD
     private lateinit var frequency: Button
     private var scanSpeed = Analog.Speed.BALANCED
     private var timing = Fsk.Timing.MS150
-    private var autoSpeed = false
+    private var autoSpeed = true
     private val timingTitle get() = if (autoSpeed) "Auto" else timing.label
     private lateinit var durationButton: Button
     private val digital get() = selected!=Engine.ANALOG && selected!=Engine.CLASSIC
@@ -210,8 +211,8 @@ class Main : Activity() {
             }
         }
         engine = button("") {
-            val choices = Engine.values()
-            options("Transfer mode",choices.map { it.title },selected.ordinal) {
+            val choices = availableEngines
+            options("Transfer mode",choices.map { it.title },choices.indexOf(selected)) {
                 selected = choices[it]
                 refresh()
             }
@@ -233,8 +234,8 @@ class Main : Activity() {
                 return@button
             }
             val choices = Fsk.Timing.values()
-            val labels = listOf("1.25 ms · Fastest","1.5 ms · Default","1.75 ms","2 ms · Slowest",
-                "Auto · Fallback ${timing.label}")
+            val labels = listOf("1.25 ms · Fastest","1.5 ms · Default fallback","1.75 ms","2 ms · Slowest",
+                "Auto · Default · Fallback ${timing.label}")
             options("Symbol duration",labels,if (autoSpeed) choices.size else timing.ordinal) {
                 autoSpeed = it==choices.size
                 if (!autoSpeed) timing = choices[it]

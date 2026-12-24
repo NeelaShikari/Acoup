@@ -32,9 +32,9 @@ Install the same APK on both Android 8.0+ phones. Begin in a quiet room at close
 
 ## Mode selection
 
-Open **Send → Settings → Mode** to choose from Digital 4-FSK, Digital Robust, Digital Fast, Analog and Analog Classic. Start a fresh listening session for each transmission.
+Open **Send → Settings → Mode** to choose Digital · Quality, Digital · Fast or Analog. Quality uses the 4-FSK format. Digital Robust and Analog Classic remain in the source for legacy support and are hidden from the picker. Start a fresh listening session for each transmission.
 
-**Digital 4-FSK** is the default. Under **Settings**, tap **Symbol duration** to choose from 1.25, 1.5 (default), 1.75 and 2 ms. Longer symbols increase playback time. The preview shows a range from confirmed delivery to full backup playback. Both include the warm-up and repair blocks. Detailed photos can exceed a minute.
+**Digital · Quality** is the default. **Symbol duration** defaults to Auto, with 1.5 ms as the initial fallback. You can also choose 1.25, 1.5, 1.75 or 2 ms manually. The last manual duration becomes the fallback when you return to Auto. Longer symbols increase playback time. The preview shows a range from confirmed delivery to full backup playback. Both include the warm-up and repair blocks. Detailed photos can exceed a minute.
 
 ### Adaptive compression
 
@@ -46,7 +46,7 @@ The new mode uses the 2–5 kHz signal from the speed test. Each 96-byte packet 
 
 ### Automatic speed selection
 
-Install v0.18 on both phones. Select **Send → Settings → Mode → Digital 4-FSK** and open **Symbol duration → Auto**. The last manual duration (initially 1.5 ms) is the fallback. The receiver only needs **Start listening**. Use low speaker volume on both phones and allow microphone access. Auto keeps the selected frequency band throughout the transfer and chooses the symbol duration independently of the fallback.
+Select **Send → Settings → Mode → Digital · Quality** and use **Symbol duration → Auto**. The last manual duration (initially 1.5 ms) is the fallback. The receiver only needs **Start listening**. Use low speaker volume on both phones and allow microphone access. Auto keeps the selected frequency band throughout the transfer and chooses the symbol duration independently of the fallback.
 
 Before a photo, Auto spends about 3–4 seconds measuring the four tones and sending a short known packet at each speed. The receiver recommends the fastest timing with an exact payload and a clear enough signal. It suggests 2 ms if none passes. The short test cannot guarantee full image delivery. The receiver also uses bounded tone weights to retry failed checksums, accepting only a valid result.
 
@@ -54,7 +54,7 @@ Before a photo, Auto spends about 3–4 seconds measuring the four tones and sen
 
 ### Quiet mode
 
-Install v0.17 on both phones. Select **Send → Settings → Mode → Digital · 4-FSK**, then **Frequency → Quiet**. Standard uses 2–5 kHz by default. Quiet uses 18–21 kHz for the warm-up, synchronization, image blocks, repair blocks, backup and confirmation exchange. The receiver detects both band and symbol duration. Start with 1.5 ms. The estimated time and image quality are the same for either band.
+Select **Send → Settings → Mode → Digital · Quality**, then **Frequency → Quiet**. Standard uses 2–5 kHz by default. Quiet uses 18–21 kHz for the warm-up, synchronization, image blocks, repair blocks, backup and confirmation exchange. The receiver detects both band and symbol duration. Auto is the default timing setting. The estimated time and image quality are the same for either band.
 
 Use low speaker volume on both phones and keep them away from ears. Quiet can still be audible. The app uses the high band calibration level and leaves device volume unchanged. If confirmation fails, the backup stays in the selected band. Test in both directions because the return path can differ.
 
@@ -68,7 +68,7 @@ If the reply is missing or damaged, the sender plays the backup header. A missed
 
 ### Test the return path
 
-Open **Receive → Start listening** on one phone. On the sender use **Digital · 4-FSK** and select **Send → Test tools → Test reply**. This takes a few seconds and uses the selected frequency and timing without transmitting a photo. Both phones need v0.17. Repeat in Standard and Quiet with the phones in the same positions.
+Open **Receive → Start listening** on one phone. On the sender use **Digital · Quality** and select **Send → Test tools → Test reply**. This takes a few seconds and uses the selected frequency and timing without transmitting a photo. Repeat in Standard and Quiet with the phones in the same positions.
 
 - **Reply received** means the sender decoded a matching reply.
 - **No reply tone detected** means the sender found no recognizable reply marker. Check the receiving phone’s media output and try reversing the phones.
@@ -85,10 +85,10 @@ Open **Receive → Start listening** on one phone. On the sender use **Digital �
 3. Tap Send with sound. The receiver recognizes the format and displays strips as they arrive. Use Save PNG when complete. If playback ends with the receiver still waiting, tap Stop to save a partial image.
 4. If Digital stays at zero, move closer or try Analog. Digital counts recognized packet headers and Valid counts accepted packets. Start a fresh listening session before changing formats.
 
-All digital modes use JPEG quality 85 and 16-row strips. Fast uses 48 kHz differential QPSK. A convolutional code corrects some bit errors. CRC-32 rejects corrupted packets. A second copy of the shared JPEG bytes at the end lets the decoder recover if it missed the first header. Missing strips remain blank. There is no automatic retransmission. Android JPEG output varies by device. The earlier desktop lab uses a different packet format.
+Digital modes use 16-row JPEG strips with adaptive quality or the original quality 85. Fast uses 48 kHz differential QPSK. A convolutional code corrects some bit errors. CRC-32 rejects corrupted packets. A second copy of the shared JPEG bytes at the end lets the decoder recover if it missed the first header. Missing strips remain blank. There is no automatic retransmission. Android JPEG output varies by device. The earlier desktop lab uses a different packet format.
 
 ## Analog scans
-Install v0.17 on both phones and choose **Send → Settings → Mode → Analog**. Start with **Balanced**. The receiver automatically detects the speed and frequency. Choose Standard or Quiet under Frequency. Use low volume and keep the speakers away from ears. Analog scans are one-way.
+Choose **Send → Settings → Mode → Analog**. Start with **Balanced**. The receiver automatically detects the speed and frequency. Choose Standard or Quiet under Frequency. Use low volume and keep the speakers away from ears. Analog scans are one-way.
 
 | Scan speed | Time per sample | 128 × 80 playback |
 | --- | --- | --- |
@@ -101,7 +101,7 @@ Times include playback padding, rounded up. The saving varies with image dimensi
 
 The first pass sends even rows and estimates the lines between them from neighboring rows. The second pass replaces those estimates with received odd rows. Only actual received rows count toward completion. If the final row is missing, tap Stop to keep the partial image.
 
-**Analog · Classic** sends the original audible waveform for older receivers. It uses a fixed speed and frequency.
+The hidden legacy **Analog · Classic** implementation sends the original audible waveform for older receivers. It uses a fixed speed and frequency.
 
 ## Build
 
