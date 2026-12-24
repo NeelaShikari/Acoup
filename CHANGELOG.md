@@ -4,6 +4,7 @@ Versions through v0.7.1 were recovered from release archives. Their Git dates re
 
 | Tag | Changes |
 | --- | --- |
+| v0.27 | Removes the extra touch highlight from buttons while keeping the ripple and press animation. |
 | v0.26 | Quicker button feedback and panel transitions. Live tone analysis runs only while Signal details is open. Reuses prepared transfers when settings are unchanged. |
 | v0.25 | Renames Calibrate to Dev Tools. Adds subtle button press feedback and animated settings panels, respecting Android’s animation setting. |
 | v0.24 | Analog defaults to five interleaved passes with interpolated previews. Two-pass transmission remains available for older receivers. |

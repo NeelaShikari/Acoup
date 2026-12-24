@@ -3,10 +3,8 @@ package acoup
 import android.animation.ValueAnimator
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
-import android.graphics.drawable.StateListDrawable
 import android.transition.ChangeBounds
 import android.transition.Fade
 import android.transition.TransitionManager
@@ -25,14 +23,7 @@ object UiMotion {
             cornerRadius = radius
             setColor(Color.WHITE)
         }
-        val pressed = StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_pressed),GradientDrawable().apply {
-                cornerRadius = radius
-                setColor(0x20ffffff)
-            })
-            addState(intArrayOf(),ColorDrawable(Color.TRANSPARENT))
-        }
-        view.foreground = RippleDrawable(ColorStateList.valueOf(0x33ffffff),pressed,mask)
+        view.foreground = RippleDrawable(ColorStateList.valueOf(0x33ffffff),null,mask)
         view.setOnTouchListener { target, event ->
             if (target.isEnabled) {
                 when (event.actionMasked) {
